@@ -31,7 +31,7 @@ const TRANSPORT_PRESETS: Readonly<Record<string, TransportPreset>> = {
     streams: '6–8 parallel NNpsk0 streams',
     zstd: 'Bypassed on incompressible files',
     ceiling: '~290–310 MB/s wire ceiling',
-    note: 'Saturates 2.5 GbE NICs while BLAKE3 subtree hashing runs at 4.76 GB/s and Ring AEAD at 1.73 GB/s.',
+    note: 'Saturates 2.5 GbE NICs while BLAKE3 subtree hashing runs at 4.89 GB/s and Ring AEAD at 1.82 GB/s.',
   },
   usbc: {
     badge: 'USB-C Tether · Point-to-Point',

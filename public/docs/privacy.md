@@ -2,7 +2,7 @@
 
 **Product:** PeerBolt (`in.premansh.peerbolt`)  
 **Published URL:** `https://peerbolt.premansh.in/privacy`  
-**Last Updated:** 2026-12-16
+**Last Updated:** 2026-12-18
 
 PeerBolt is designed from the ground up as an **offline-first, serverless, peer-to-peer** file and clipboard sharing application.
 
@@ -63,7 +63,8 @@ To operate reliably, PeerBolt stores the following files locally in your device'
 }
 ```
 
-* **What is NEVER collected:** Filenames, file contents, directory paths, clipboard text/images, device names, peer IDs, IP addresses, Wi-Fi SSIDs, MAC addresses, or advertising identifiers. Incoming IP headers are stripped at the edge before aggregation.
+* **What is NEVER collected:** Filenames, file contents, directory paths, clipboard text/images, device names, peer IDs, IP addresses, Wi-Fi SSIDs, MAC addresses, or advertising identifiers. Incoming IP headers and `User-Agent` strings are discarded at the edge before aggregation.
+- **Edge Retention & Abuse Controls:** Accepted events increment daily UTC rollup counters (`daily_stats_v1` in Cloudflare D1), protected by strict 512-byte schema allowlisting and coarse edge rate limiting (`STATS_RATE_LIMITER`, 120 requests / 60 s), with daily rollups automatically pruned after **365 days**.
 * **Packager Kill Switch:** Builds compiled with `--dart-define=DISABLE_TELEMETRY=true` and Cargo feature `disable-telemetry` remove optional stats networking completely.
 
 ---

@@ -89,17 +89,28 @@ Every **2 seconds**, the dynamic parallelism controller evaluates aggregate good
 * **Fast-Path Bypass:** Compression is skipped automatically when payload `< 4,096` bytes (`MIN_COMPRESS_BYTES`), link goodput `>= 300 MB/s` (`SPEED_BYPASS_COMPRESSION_BPS`), or the file extension matches `KNOWN_COMPRESSED_EXTENSIONS` (images/RAW, video/audio, archives, packages/disk images like `.apk`/`.dmg`/`.deb`, and compressed office/ebook containers like `.docx`/`.xlsx`/`.epub`).
 * **Decompression-Bomb Cap:** Receiver decoders enforce `MAX_ZSTD_WINDOW_LOG = 22` (`2^22 = 4 MiB`), matching `MAX_FRAME_PAYLOAD` so hostile frames cannot trigger 64–128 MiB window allocations or unbounded expansion.
 
+
+### 2.5 Pack-Boundary Durability Batching (`pb-storage` + `pb-transfer`)
+
+* **Large-File Segmented Lane:** Uses 64 MiB group-commit flushing in `DurabilityMode::Safe`, finalizing each completed file with `sync_data()` and an atomic `.part` rename.
+* **Small-File Pack Lane (`PACK_BLOCK`):** On Linux local filesystems (`LocalDirStorageProvider`), `DurabilityMode::Safe` finalizes individual member files inside a pack without per-file `fdatasync`/`fsync(dir)` barriers, then executes **one** pack-boundary `libc::syncfs()` on an `O_RDONLY` root directory descriptor (`sync_pack_boundary()`) immediately before committing `PackDone` to `.peerbolt.journal`. This eliminates ~99.8% of serial ext4 journal flushes on 10,000-file trees while preserving atomic pack crash-resume semantics. `DurabilityMode::Paranoid`, Android `ScopedStorageProvider`, Windows, and macOS retain per-file finalize barriers.
+
+### 2.6 IEC 80000-13 Byte & Speed Unit Alignment
+
+Both `pb-cli` and the Flutter UI (`app/lib/core/speed_units.dart`) enforce consistent **IEC 80000-13** unit semantics across transfer cards, history, partials, clipboard sheets, and trusted auto-accept size limits:
+* **Decimal mode (default — `MB/s` / `Mbps`):** Uses SI base-10 divisors (`1000^n`) labeled `KB`, `MB`, `GB`, `TB`.
+* **Binary mode (`MiB/s`):** Uses IEC base-2 divisors (`1024^n`) labeled `KiB`, `MiB`, `GiB`, `TiB`.
 ---
 
 ## 3. C FFI Boundary (`pb-ffi`)
 
-`core/crates/pb-ffi/src/c_api.rs` exposes a JSON-envelope C ABI consumed by Dart's `dart:ffi` (`app/lib/bridge_generated/pb_ffi_bindings.dart`).
+`core/crates/pb-ffi/src/c_api.rs` exposes a **40-symbol** JSON-envelope C ABI consumed by Dart's `dart:ffi` (`app/lib/bridge_generated/pb_ffi_bindings.dart`, binding 39 symbols plus native-only `pb_ffi_register_keywrap_callbacks`).
 
 * **Memory Ownership Rule:** Every function returning `*mut c_char` allocates a NUL-terminated UTF-8 JSON string owned by Rust. Dart MUST copy the string and immediately release it by calling `pb_ffi_free_string(ptr)`.
 * **Primary C ABI Surface:**
   * **Lifecycle & Memory:** `pb_ffi_engine_init`, `pb_ffi_engine_dispose`, `pb_ffi_engine_local_port`, `pb_ffi_free_string`.
   * **Discovery & Visibility:** `pb_ffi_start_discovery`, `pb_ffi_stop_discovery`, `pb_ffi_set_visibility`, `pb_ffi_scan_interfaces`.
-  * **Transfer & Session Control:** `pb_ffi_send_to_peer`, `pb_ffi_send_memory_blob`, `pb_ffi_accept_offer`, `pb_ffi_decline_offer`, `pb_ffi_confirm_sas`, `pb_ffi_cancel_session`.
+  * **Transfer, Diagnostics & Verification:** `pb_ffi_send_to_peer`, `pb_ffi_send_memory_blob`, `pb_ffi_accept_offer`, `pb_ffi_decline_offer`, `pb_ffi_confirm_sas`, `pb_ffi_cancel_session`, `pb_ffi_probe_peer`, `pb_ffi_pair_peer`, `pb_ffi_speed_test_peer`, `pb_ffi_verify_manifest_ed25519`.
 * **Event Delivery:** Rust pushes asynchronous session, peer, progress, and clipboard events to Dart without blocking Tokio worker threads.
 
 ---

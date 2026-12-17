@@ -285,11 +285,19 @@ Always isolate **(1) raw network ceiling**, **(2) storage ceiling**, and **(3) P
 
 ### 7.3 Profile PeerBolt Engine Overhead (`peerbolt bench`, `perf`, `tokio-console`, `simpleperf`)
 
-* **Loopback regression baseline (`peerbolt bench` & `tools/bisect_perf.sh`):**
+* **Reproducible cold-disk benchmark suite (`peerbolt bench prepare | run | clean`):**
   ```bash
-  ./core/target/release/peerbolt bench -l 256 -s 1000 -c 4
+  PB=./core/target/release/peerbolt
+  # 1. Generate reusable deterministic corpus on real disk (5 GiB + 10,000 small files + 2,021 mixed + 256 MiB JSON)
+  "$PB" bench prepare --profile full --dir "$HOME/.cache/peerbolt-bench"
+
+  # 2. Run all stages (B2-B6) with dynamic adaptive streams (0), Fast + Safe durability, and OS cache drop per pass
+  sudo "$PB" bench run --profile full --dir "$HOME/.cache/peerbolt-bench" --connections 0 --durability both --drop-caches
+
+  # 3. Reclaim ~5.8 GB corpus when finished
+  sudo "$PB" bench clean --dir "$HOME/.cache/peerbolt-bench"
   ```
-  Loopback isolates CPU/crypto/framing/storage overhead from Wi-Fi variance. Use `tools/bisect_perf.sh` with `git bisect` to pinpoint commits that regress throughput.
+  The 3-step harness avoids RAM-only `/tmp` `tmpfs` distortion and evicts Linux page/dentry/inode caches before and after every pass. Legacy inline `./core/target/release/peerbolt bench -l 128 -s 500 -c 4` remains supported for quick smoke checks and `tools/bisect_perf.sh` `git bisect` runs.
 
 * **Linux CPU flamegraphs (`perf`):**
   ```bash

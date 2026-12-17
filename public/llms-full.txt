@@ -113,17 +113,28 @@ Every **2 seconds**, the dynamic parallelism controller evaluates aggregate good
 * **Fast-Path Bypass:** Compression is skipped automatically when payload `< 4,096` bytes (`MIN_COMPRESS_BYTES`), link goodput `>= 300 MB/s` (`SPEED_BYPASS_COMPRESSION_BPS`), or the file extension matches `KNOWN_COMPRESSED_EXTENSIONS` (images/RAW, video/audio, archives, packages/disk images like `.apk`/`.dmg`/`.deb`, and compressed office/ebook containers like `.docx`/`.xlsx`/`.epub`).
 * **Decompression-Bomb Cap:** Receiver decoders enforce `MAX_ZSTD_WINDOW_LOG = 22` (`2^22 = 4 MiB`), matching `MAX_FRAME_PAYLOAD` so hostile frames cannot trigger 64–128 MiB window allocations or unbounded expansion.
 
+
+### 2.5 Pack-Boundary Durability Batching (`pb-storage` + `pb-transfer`)
+
+* **Large-File Segmented Lane:** Uses 64 MiB group-commit flushing in `DurabilityMode::Safe`, finalizing each completed file with `sync_data()` and an atomic `.part` rename.
+* **Small-File Pack Lane (`PACK_BLOCK`):** On Linux local filesystems (`LocalDirStorageProvider`), `DurabilityMode::Safe` finalizes individual member files inside a pack without per-file `fdatasync`/`fsync(dir)` barriers, then executes **one** pack-boundary `libc::syncfs()` on an `O_RDONLY` root directory descriptor (`sync_pack_boundary()`) immediately before committing `PackDone` to `.peerbolt.journal`. This eliminates ~99.8% of serial ext4 journal flushes on 10,000-file trees while preserving atomic pack crash-resume semantics. `DurabilityMode::Paranoid`, Android `ScopedStorageProvider`, Windows, and macOS retain per-file finalize barriers.
+
+### 2.6 IEC 80000-13 Byte & Speed Unit Alignment
+
+Both `pb-cli` and the Flutter UI (`app/lib/core/speed_units.dart`) enforce consistent **IEC 80000-13** unit semantics across transfer cards, history, partials, clipboard sheets, and trusted auto-accept size limits:
+* **Decimal mode (default — `MB/s` / `Mbps`):** Uses SI base-10 divisors (`1000^n`) labeled `KB`, `MB`, `GB`, `TB`.
+* **Binary mode (`MiB/s`):** Uses IEC base-2 divisors (`1024^n`) labeled `KiB`, `MiB`, `GiB`, `TiB`.
 ---
 
 ## 3. C FFI Boundary (`pb-ffi`)
 
-`core/crates/pb-ffi/src/c_api.rs` exposes a JSON-envelope C ABI consumed by Dart's `dart:ffi` (`app/lib/bridge_generated/pb_ffi_bindings.dart`).
+`core/crates/pb-ffi/src/c_api.rs` exposes a **40-symbol** JSON-envelope C ABI consumed by Dart's `dart:ffi` (`app/lib/bridge_generated/pb_ffi_bindings.dart`, binding 39 symbols plus native-only `pb_ffi_register_keywrap_callbacks`).
 
 * **Memory Ownership Rule:** Every function returning `*mut c_char` allocates a NUL-terminated UTF-8 JSON string owned by Rust. Dart MUST copy the string and immediately release it by calling `pb_ffi_free_string(ptr)`.
 * **Primary C ABI Surface:**
   * **Lifecycle & Memory:** `pb_ffi_engine_init`, `pb_ffi_engine_dispose`, `pb_ffi_engine_local_port`, `pb_ffi_free_string`.
   * **Discovery & Visibility:** `pb_ffi_start_discovery`, `pb_ffi_stop_discovery`, `pb_ffi_set_visibility`, `pb_ffi_scan_interfaces`.
-  * **Transfer & Session Control:** `pb_ffi_send_to_peer`, `pb_ffi_send_memory_blob`, `pb_ffi_accept_offer`, `pb_ffi_decline_offer`, `pb_ffi_confirm_sas`, `pb_ffi_cancel_session`.
+  * **Transfer, Diagnostics & Verification:** `pb_ffi_send_to_peer`, `pb_ffi_send_memory_blob`, `pb_ffi_accept_offer`, `pb_ffi_decline_offer`, `pb_ffi_confirm_sas`, `pb_ffi_cancel_session`, `pb_ffi_probe_peer`, `pb_ffi_pair_peer`, `pb_ffi_speed_test_peer`, `pb_ffi_verify_manifest_ed25519`.
 * **Event Delivery:** Rust pushes asynchronous session, peer, progress, and clipboard events to Dart without blocking Tokio worker threads.
 
 ---
@@ -774,6 +785,11 @@ Production builds verify release manifests offline-signed via `peerbolt manifest
 * **Key Isolation:** The 32-byte signing seed is kept strictly offline; only the 64-char hex public key is compiled into releases via `--dart-define=UPDATES_MANIFEST_PUBKEY_HEX=<pubkey>`.
 * **Transport Hardening:** HTTPS only, `followRedirects = false`, bounded response body, ETag/304 conditional caching, 12-hour cooldown, and Google Play channel isolation (`DISTRIBUTION_CHANNEL=play` never prompts external APK installs).
 
+* **Key Lifecycle, Rotation & Recovery:**
+  * **One Long-Lived Key Across Releases:** A single offline Ed25519 keypair signs `updates.json` across versions so older installed binaries can cryptographically verify future update manifests.
+  * **Planned Rotation:** Rotate keys cleanly via an overlap window—ship a release trusting the new public key before retiring the previous signing seed, and remove the old key in a subsequent release.
+  * **Lost Signing Seed:** Core LAN transfers remain 100% unaffected. Only automatic in-app update notifications stop accepting newly signed manifests until users manually install a release embedding the replacement public key from GitHub Releases or `peerbolt.premansh.in/downloads`.
+  * **Compromised Signing Seed:** Key exposure alone cannot push forged updates unless an attacker also compromises web hosting or DNS to serve a malicious `updates.json`; immediate mitigation is revoking the compromised public key in a new release while maintaining MFA/DNSSEC/CAA protections on the web origin.
 ---
 
 ## 6. Explicit Residual Risks
@@ -793,7 +809,7 @@ No LAN tool can eliminate every physical or OS-level threat. Users should be awa
 
 **Product:** PeerBolt (`in.premansh.peerbolt`)  
 **Published URL:** `https://peerbolt.premansh.in/privacy`  
-**Last Updated:** 2026-12-16
+**Last Updated:** 2026-12-18
 
 PeerBolt is designed from the ground up as an **offline-first, serverless, peer-to-peer** file and clipboard sharing application.
 
@@ -854,7 +870,8 @@ To operate reliably, PeerBolt stores the following files locally in your device'
 }
 ```
 
-* **What is NEVER collected:** Filenames, file contents, directory paths, clipboard text/images, device names, peer IDs, IP addresses, Wi-Fi SSIDs, MAC addresses, or advertising identifiers. Incoming IP headers are stripped at the edge before aggregation.
+* **What is NEVER collected:** Filenames, file contents, directory paths, clipboard text/images, device names, peer IDs, IP addresses, Wi-Fi SSIDs, MAC addresses, or advertising identifiers. Incoming IP headers and `User-Agent` strings are discarded at the edge before aggregation.
+- **Edge Retention & Abuse Controls:** Accepted events increment daily UTC rollup counters (`daily_stats_v1` in Cloudflare D1), protected by strict 512-byte schema allowlisting and coarse edge rate limiting (`STATS_RATE_LIMITER`, 120 requests / 60 s), with daily rollups automatically pruned after **365 days**.
 * **Packager Kill Switch:** Builds compiled with `--dart-define=DISABLE_TELEMETRY=true` and Cargo feature `disable-telemetry` remove optional stats networking completely.
 
 ---
@@ -1174,11 +1191,19 @@ Always isolate **(1) raw network ceiling**, **(2) storage ceiling**, and **(3) P
 
 ### 7.3 Profile PeerBolt Engine Overhead (`peerbolt bench`, `perf`, `tokio-console`, `simpleperf`)
 
-* **Loopback regression baseline (`peerbolt bench` & `tools/bisect_perf.sh`):**
+* **Reproducible cold-disk benchmark suite (`peerbolt bench prepare | run | clean`):**
   ```bash
-  ./core/target/release/peerbolt bench -l 256 -s 1000 -c 4
+  PB=./core/target/release/peerbolt
+  # 1. Generate reusable deterministic corpus on real disk (5 GiB + 10,000 small files + 2,021 mixed + 256 MiB JSON)
+  "$PB" bench prepare --profile full --dir "$HOME/.cache/peerbolt-bench"
+
+  # 2. Run all stages (B2-B6) with dynamic adaptive streams (0), Fast + Safe durability, and OS cache drop per pass
+  sudo "$PB" bench run --profile full --dir "$HOME/.cache/peerbolt-bench" --connections 0 --durability both --drop-caches
+
+  # 3. Reclaim ~5.8 GB corpus when finished
+  sudo "$PB" bench clean --dir "$HOME/.cache/peerbolt-bench"
   ```
-  Loopback isolates CPU/crypto/framing/storage overhead from Wi-Fi variance. Use `tools/bisect_perf.sh` with `git bisect` to pinpoint commits that regress throughput.
+  The 3-step harness avoids RAM-only `/tmp` `tmpfs` distortion and evicts Linux page/dentry/inode caches before and after every pass. Legacy inline `./core/target/release/peerbolt bench -l 128 -s 500 -c 4` remains supported for quick smoke checks and `tools/bisect_perf.sh` `git bisect` runs.
 
 * **Linux CPU flamegraphs (`perf`):**
   ```bash

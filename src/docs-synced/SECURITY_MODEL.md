@@ -72,6 +72,11 @@ Production builds verify release manifests offline-signed via `peerbolt manifest
 * **Key Isolation:** The 32-byte signing seed is kept strictly offline; only the 64-char hex public key is compiled into releases via `--dart-define=UPDATES_MANIFEST_PUBKEY_HEX=<pubkey>`.
 * **Transport Hardening:** HTTPS only, `followRedirects = false`, bounded response body, ETag/304 conditional caching, 12-hour cooldown, and Google Play channel isolation (`DISTRIBUTION_CHANNEL=play` never prompts external APK installs).
 
+* **Key Lifecycle, Rotation & Recovery:**
+  * **One Long-Lived Key Across Releases:** A single offline Ed25519 keypair signs `updates.json` across versions so older installed binaries can cryptographically verify future update manifests.
+  * **Planned Rotation:** Rotate keys cleanly via an overlap window—ship a release trusting the new public key before retiring the previous signing seed, and remove the old key in a subsequent release.
+  * **Lost Signing Seed:** Core LAN transfers remain 100% unaffected. Only automatic in-app update notifications stop accepting newly signed manifests until users manually install a release embedding the replacement public key from GitHub Releases or `peerbolt.premansh.in/downloads`.
+  * **Compromised Signing Seed:** Key exposure alone cannot push forged updates unless an attacker also compromises web hosting or DNS to serve a malicious `updates.json`; immediate mitigation is revoking the compromised public key in a new release while maintaining MFA/DNSSEC/CAA protections on the web origin.
 ---
 
 ## 6. Explicit Residual Risks
