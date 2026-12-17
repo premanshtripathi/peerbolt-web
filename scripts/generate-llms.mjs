@@ -57,7 +57,7 @@ const llmsTxt = `# PeerBolt
 - Author: Premansh Tripathi ([https://premansh.in](https://premansh.in))
 
 ## Core Facts
-- Transport: Direct P2P over Wi-Fi LAN, Hotspot, Ethernet, or USB Tethering (TCP 41330, UDP 41318, mDNS 5353). Zero cloud relay servers and zero user accounts.
+- Transport: Direct P2P over Wi-Fi LAN, Hotspot, Ethernet, or USB Tethering (TCP 41330-41349, UDP 41318, mDNS 5353). Zero cloud relay servers and zero user accounts.
 - Cryptography: Noise_XX (primary) and Noise_NNpsk0 (parallel data & 120s rejoin) over X25519 with AES-256-GCM or ChaCha20-Poly1305 AEAD, commit-before-reveal SAS (6-digit + 4-word BIP-39), and streaming BLAKE3 subtree verification.
 - Storage & Safety: Fail-closed 4-OS hardware keywrap (Android Keystore, Windows DPAPI, macOS Keychain, Linux Secret Service libsecret), Android SAF zero-copy I/O, cap-std path-traversal defense, PBJ1 CRC32C crash-safe resumption, and bounded Zstd decompression (4 MiB window cap).
 - Privacy: Zero required data collection; optional anonymous stats are OFF by default (7 coarse buckets only) and removable at compile time (\`DISABLE_TELEMETRY=true\`, Cargo \`disable-telemetry\`).
@@ -110,7 +110,7 @@ Source Repository: [https://github.com/premanshtripathi/peerbolt](https://github
 Version: ${releases.version} (${releases.channel})
 Author: Premansh Tripathi ([https://premansh.in](https://premansh.in))
 License: GNU GPLv3 (GPL-3.0-only) with Non-Exclusive CLA
-Network Ports: TCP 41330 (Encrypted Control/Data), UDP 41318 (LAN Beacon PBB1), UDP 5353 (mDNS)
+Network Ports: TCP 41330-41349 (Encrypted Control/Data), UDP 41318 (LAN Beacon PBB1), UDP 5353 (mDNS)
 
 ## Verified Local Micro-Benchmarks (Intel Core i7-13700HX, Ubuntu Linux, peerbolt bench -l 128 -s 500 -c 4)
 - BLAKE3 subtree hashing: 4.76 GB/s

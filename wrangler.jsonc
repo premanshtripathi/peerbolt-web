@@ -16,6 +16,16 @@
     "not_found_handling": "404-page",
     "run_worker_first": ["/api", "/api/*"]
   },
+  "ratelimits": [
+    {
+      "name": "STATS_RATE_LIMITER",
+      "namespace_id": "1001",
+      "simple": {
+        "limit": 120,
+        "period": 60
+      }
+    }
+  ],
   "d1_databases": [
     {
       "binding": "STATS_DB",

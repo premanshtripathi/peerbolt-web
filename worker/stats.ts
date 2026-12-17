@@ -60,8 +60,8 @@ export const ALLOWED_SPEED_BUCKETS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Canonical error codes + alias normalization map so equivalent client strings
- * roll up into the same D1 primary-key row instead of amplifying row cardinality.
+ * Canonical error codes + alias normalization map so wire codes, lowercase aliases,
+ * and Flutter/OS high-level tokens roll up into low-cardinality D1 rows.
  */
 const CANONICAL_ERROR_CODES: Readonly<Record<string, string>> = {
   none: 'none',
@@ -83,7 +83,10 @@ const CANONICAL_ERROR_CODES: Readonly<Record<string, string>> = {
   E_UNKNOWN: 'E_UNKNOWN',
   network_error: 'network_error',
   storage_error: 'storage_error',
-  // Lowercase client aliases normalized to canonical wire tokens:
+  discovery_timeout: 'discovery_timeout',
+  permission_denied: 'permission_denied',
+  os_background_limit: 'os_background_limit',
+  // Lowercase client aliases:
   protocol_error: 'E_PROTOCOL',
   auth_failed: 'E_AUTH',
   rejected: 'E_REJECTED',
@@ -96,11 +99,28 @@ const CANONICAL_ERROR_CODES: Readonly<Record<string, string>> = {
   timeout: 'E_TIMEOUT',
   source_changed: 'E_SOURCE_CHANGED',
   unsupported: 'E_UNSUPPORTED',
+  // High-level Flutter/OS tokens emitted by engine_controller.dart:
+  NO_DEVICES: 'discovery_timeout',
+  DISCOVERY_TIMEOUT: 'discovery_timeout',
+  CONNECT_FAILED: 'network_error',
+  HOST_UNREACHABLE: 'network_error',
+  LINK_LOST: 'network_error',
+  DISCONNECTED: 'network_error',
+  LOCAL_NETWORK_PERMISSION: 'permission_denied',
+  PERMISSION_DENIED: 'permission_denied',
+  CODE_MISMATCH: 'E_AUTH',
+  SAS_MISMATCH: 'E_AUTH',
+  KEY_CHANGED: 'E_AUTH',
+  ENOSPC: 'E_NO_SPACE',
+  ANDROID_LIMIT: 'os_background_limit',
+  FGS_TIMEOUT: 'os_background_limit',
+  BACKGROUNDED: 'os_background_limit',
+  IOS_SUSPENDED: 'os_background_limit',
 };
 
-// Strict SemVer without leading zeros; bounded major/minor/patch to prevent cardinality flooding.
+// Strict SemVer (optional +build metadata stripped before D1 upsert to prevent cardinality fan-out).
 const APP_VER_RE =
-  /^(?:unknown|[0-9]\.(?:0|[1-9][0-9]?)\.(?:0|[1-9][0-9]?)(?:-(?:dev|(?:alpha|beta|rc)(?:\.[1-9])?))?)$/;
+  /^(?:unknown|[0-9]\.(?:0|[1-9][0-9]?)\.(?:0|[1-9][0-9]?)(?:-(?:dev|(?:alpha|beta|rc)(?:\.[1-9])?))?(?:\+[0-9A-Za-z.-]{1,16})?)$/;
 
 // Strictly matches defined PeerBolt v1 wire error codes (0x01..0x0E) only.
 const HEX_WIRE_ERROR_RE = /^0x0[1-9A-E]$/;
@@ -164,7 +184,7 @@ export function validateStatsPayload(rawText: string): ValidationResult {
     }
   }
 
-  const app_ver = (record['app_ver'] as string).trim();
+  const rawAppVer = (record['app_ver'] as string).trim();
   const os = (record['os'] as string).trim().toLowerCase();
   const event = (record['event'] as string).trim();
   const rawErrorCode = (record['error_code'] as string).trim();
@@ -172,9 +192,11 @@ export function validateStatsPayload(rawText: string): ValidationResult {
   const size_bucket = (record['size_bucket'] as string).trim();
   const speed_bucket = (record['speed_bucket'] as string).trim();
 
-  if (!APP_VER_RE.test(app_ver)) {
+  if (!APP_VER_RE.test(rawAppVer)) {
     return { ok: false, status: 400, reason: 'invalid_app_ver' };
   }
+  const app_ver = rawAppVer.split('+', 1)[0] ?? rawAppVer;
+
   if (!ALLOWED_OS.has(os)) {
     return { ok: false, status: 400, reason: 'invalid_os' };
   }

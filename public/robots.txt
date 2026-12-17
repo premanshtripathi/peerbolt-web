@@ -1,5 +1,5 @@
-# PeerBolt ([https://peerbolt.premansh.in](https://peerbolt.premansh.in))
-# AI / LLM discovery: [https://peerbolt.premansh.in/llms.txt](https://peerbolt.premansh.in/llms.txt) and /llms-full.txt
+# PeerBolt (https://peerbolt.premansh.in)
+# AI / LLM discovery: https://peerbolt.premansh.in/llms.txt and /llms-full.txt
 
 User-agent: *
 Allow: /
@@ -49,4 +49,4 @@ User-agent: PerplexityBot
 Allow: /
 Disallow: /api/
 
-Sitemap: [https://peerbolt.premansh.in/sitemap-index.xml](https://peerbolt.premansh.in/sitemap-index.xml)
+Sitemap: https://peerbolt.premansh.in/sitemap-index.xml

@@ -18,7 +18,7 @@
       "filename": "peerbolt-linux-x64.tar.gz",
       "size": "14 MB",
       "sha256": "09680b880f1ffadad2a644add33d5560a0f8e894b636f57b217999aed856bb34",
-      "requirements": "x86_64 Linux (GLIBC 2.34+, GTK3, libsecret)",
+      "requirements": "x86_64 Linux (GLIBC 2.35+, GTK3, libsecret)",
       "status": "ready"
     },
     "windows": {

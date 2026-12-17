@@ -135,20 +135,20 @@ const faqJsonLd = {
   <section class="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
     <div class="mx-auto grid max-w-6xl grid-cols-2 gap-6 px-4 py-8 sm:px-6 md:grid-cols-4">
       <div>
-        <div class="font-mono text-2xl font-extrabold text-[var(--text-primary)] tabular-nums">4.76 GB/s</div>
+        <div class="font-mono text-2xl font-extrabold text-[var(--text-primary)] tabular-nums">4.89 GB/s</div>
         <div class="mt-1 text-xs text-[var(--text-secondary)]">BLAKE3 subtree hashing (local micro-bench)</div>
       </div>
       <div>
-        <div class="font-mono text-2xl font-extrabold text-[var(--text-primary)] tabular-nums">14,153 /s</div>
-        <div class="mt-1 text-xs text-[var(--text-secondary)]">Small-file packed stream (loopback B4)</div>
+        <div class="font-mono text-2xl font-extrabold text-[var(--text-primary)] tabular-nums">10,718 /s</div>
+        <div class="mt-1 text-xs text-[var(--text-secondary)]">10,000 small files durable Safe (cold NVMe)</div>
       </div>
       <div>
         <div class="font-mono text-2xl font-extrabold text-[var(--text-primary)] tabular-nums">4 OSes</div>
         <div class="mt-1 text-xs text-[var(--text-secondary)]">Keystore, DPAPI, Keychain, libsecret</div>
       </div>
       <div>
-        <div class="font-mono text-2xl font-extrabold text-[var(--text-primary)] tabular-nums">422 Tests</div>
-        <div class="mt-1 text-xs text-[var(--text-secondary)]">263 Rust chaos/fuzz/wire + 159 Flutter</div>
+        <div class="font-mono text-2xl font-extrabold text-[var(--text-primary)] tabular-nums">424 Tests</div>
+        <div class="mt-1 text-xs text-[var(--text-secondary)]">264 Rust chaos/fuzz/wire + 160 Flutter</div>
       </div>
     </div>
   </section>
@@ -188,17 +188,17 @@ const faqJsonLd = {
           <button
             type="button"
             class="pb-copy-btn"
-            data-copy-text="peerbolt bench -l 128 -s 500 -c 4"
+            data-copy-text="peerbolt bench prepare --profile full && sudo peerbolt bench run --profile full --drop-caches"
             aria-label="Copy benchmark command"
           >
             Copy
           </button>
         </div>
-        <pre class="pb-code-block m-0 flex-1 rounded-none border-0"><code>$ peerbolt bench -l 128 -s 500 -c 4
-[B2] BLAKE3 subtree  : 4.76 GB/s
-[B2] Noise AEAD Ring : 1.73 GB/s
-[B3] 128 MiB x4 TCP  : 1,801 MB/s (0.07s)
-[B4] 500 small files : 14,153 files/s (0.04s)</code></pre>
+        <pre class="pb-code-block m-0 flex-1 rounded-none border-0"><code>$ peerbolt bench run --profile full --drop-caches
+[B2] BLAKE3 / Ring   : 4.89 / 1.82 GB/s
+[B3] 5 GiB cold NVMe : 973 MB/s Safe (5.52s)
+[B4] 10k small files : 10,718 /s Safe (0.93s)
+[B5] 2k mixed corpus : 517 MB/s Safe (0.71s)</code></pre>
       </div>
     </div>
 

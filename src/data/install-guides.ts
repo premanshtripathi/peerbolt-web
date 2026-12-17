@@ -62,7 +62,7 @@ export const INSTALL_GUIDES: readonly InstallGuide[] = [
     summary:
       'Self-contained GTK3 bundle with Rust pb-ffi, fail-closed libsecret keyring keywrap, desktop launcher integration, and firewall profiles.',
     keywrapBackend: 'Freedesktop Secret Service (libsecret / GNOME Keyring / KWallet)',
-    requirements: 'x86_64 Linux (GLIBC 2.34+, GTK3, libsecret-1)',
+    requirements: 'x86_64 Linux (GLIBC 2.35+, GTK3, libsecret-1)',
     steps: [
       {
         title: 'Verify SHA-256 and extract the archive',
@@ -80,9 +80,9 @@ export const INSTALL_GUIDES: readonly InstallGuide[] = [
       },
       {
         title: 'Permit LAN discovery & transfer ports in UFW or firewalld',
-        body: 'Allow TCP 41330 (encrypted control/data), UDP 41318 (PBB1 LAN beacons), and UDP 5353 (mDNS). Packagers can also install the bundled ufw-peerbolt / firewalld-peerbolt.xml and .desktop files from the repository.',
+        body: 'Allow TCP 41330-41349 (encrypted control/data), UDP 41318 (PBB1 LAN beacons), and UDP 5353 (mDNS). Packagers can also install the bundled ufw-peerbolt / firewalld-peerbolt.xml and .desktop files from the repository.',
         command:
-          '# UFW (Ubuntu / Debian):\nsudo ufw allow 41330/tcp comment "PeerBolt" && sudo ufw allow 41318/udp comment "PeerBolt Beacon" && sudo ufw allow 5353/udp comment "mDNS"\n\n# firewalld (Fedora / Arch / RHEL):\nsudo firewall-cmd --permanent --add-port=41330/tcp --add-port=41318/udp --add-service=mdns && sudo firewall-cmd --reload',
+          '# UFW (Ubuntu / Debian):\nsudo ufw allow 41330:41349/tcp comment "PeerBolt" && sudo ufw allow 41318/udp comment "PeerBolt Beacon" && sudo ufw allow 5353/udp comment "mDNS"\n\n# firewalld (Fedora / Arch / RHEL):\nsudo firewall-cmd --permanent --add-port=41330-41349/tcp --add-port=41318/udp --add-service=mdns && sudo firewall-cmd --reload',
         commandLabel: 'bash (firewall)',
       },
     ],
@@ -121,7 +121,7 @@ export const INSTALL_GUIDES: readonly InstallGuide[] = [
         title: 'Allow Private Networks in Windows Defender Firewall',
         body: 'Set your LAN/Wi-Fi profile to Private (Settings -> Network & internet), then either run the bundled setup_firewall.bat helper or add the exact rules from an elevated PowerShell prompt:',
         command:
-          'New-NetFirewallRule -DisplayName "PeerBolt TCP 41330" -Direction Inbound -Protocol TCP -LocalPort 41330 -Profile Private -Action Allow\nNew-NetFirewallRule -DisplayName "PeerBolt UDP 41318" -Direction Inbound -Protocol UDP -LocalPort 41318 -Profile Private -Action Allow',
+          'New-NetFirewallRule -DisplayName "PeerBolt TCP 41330" -Direction Inbound -Protocol TCP -LocalPort 41330-41349 -Profile Private -Action Allow\nNew-NetFirewallRule -DisplayName "PeerBolt UDP 41318" -Direction Inbound -Protocol UDP -LocalPort 41318 -Profile Private -Action Allow',
         commandLabel: 'powershell (admin)',
       },
     ],

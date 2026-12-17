@@ -49,6 +49,19 @@ function walk(dir) {
 
 walk(distDir);
 
+const robotsPath = path.join(distDir, "robots.txt");
+if (!fs.existsSync(robotsPath)) {
+  missing.push("dist/robots.txt is missing");
+} else {
+  const robots = fs.readFileSync(robotsPath, "utf8");
+  if (robots.includes("](")) {
+    missing.push("dist/robots.txt contains corrupted Markdown link syntax ]( ");
+  }
+  if (!/^Sitemap:\s*https:\/\/[^\s\[\]()]+$/m.test(robots)) {
+    missing.push("dist/robots.txt missing valid RFC 9309 Sitemap: https://... directive");
+  }
+}
+
 if (missing.length > 0) {
   console.error('[check-links] BROKEN INTERNAL TARGETS:');
   for (const item of missing) console.error(`  - ${item}`);

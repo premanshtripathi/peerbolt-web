@@ -142,14 +142,52 @@ Options:
   -h, --help                       Print help
 ```
 
+#### `peerbolt bench prepare`
+
+Generates a reusable deterministic benchmark corpus on disk (skipping files that already exist unless `--force` is passed) and evicts clean source pages via `POSIX_FADV_DONTNEED` on Linux.
+
+```text
+Usage: peerbolt bench prepare [OPTIONS]
+
+Options:
+      --dir <DIR>                  Corpus directory on disk [default: ~/.cache/peerbolt-bench]
+      --profile <PROFILE>          Preset profile: "quick" (128 MiB / 500 files) or "full" (5 GiB / 10,000 files) [default: full]
+  -l, --large-mb <LARGE_MB>        Override large file size in MiB
+  -s, --small-count <SMALL_COUNT>  Override small-file count
+      --force                      Force regeneration even if valid corpus files already exist
+```
+
+#### `peerbolt bench run`
+
+Runs isolated localhost benchmarks (B2 micro, B3 large file, B4 small-file pack, B5 mixed dual-lane corpus, B6 structured JSON) against the prepared on-disk corpus, clearing caches before and after every pass.
+
+```text
+Usage: peerbolt bench run [OPTIONS]
+
+Options:
+      --dir <DIR>                  Prepared corpus directory [default: ~/.cache/peerbolt-bench]
+      --profile <PROFILE>          Preset profile expected in corpus ("quick" or "full") [default: full]
+      --stages <STAGES>            Comma-separated stage filter (e.g. b2,b3,b4,b5,b6)
+  -c, --connections <CONNECTIONS>  Parallel streams: 0 = dynamic adaptive scaling, 1..=8 = fixed [default: 0]
+      --durability <DURABILITY>    Durability mode: "safe", "fast", or "both" [default: both]
+      --no-evict                   Skip per-stage POSIX_FADV_DONTNEED eviction
+      --drop-caches                Also flush & drop Linux page/dentry/inode caches per pass (requires root/sudo)
+```
+
+#### `peerbolt bench clean`
+
+Deletes prepared benchmark corpora and temporary scratch directories from disk (`--dir <DIR>`).
+
 **Examples:**
 
 ```bash
-# Default loopback suite (128 MiB large file, 500 small files, 4 data connections)
+# Quick inline loopback check (128 MiB large file, 500 small files, 4 connections)
 peerbolt bench
 
-# Heavy throughput test (512 MiB large file, 2,000 small files, 8 connections)
-peerbolt bench -l 512 -s 2000 -c 8
+# Reproducible cold-disk 5 GiB + 10,000-file benchmark (Linux)
+peerbolt bench prepare --profile full
+sudo peerbolt bench run --profile full --dir "$HOME/.cache/peerbolt-bench" --connections 0 --durability both --drop-caches
+peerbolt bench clean
 ```
 
 ---

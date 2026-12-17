@@ -267,3 +267,25 @@ test('date helpers format UTC day and 365-day cutoff cleanly', () => {
   assert.equal(utcDayString(ref), '2026-12-17');
   assert.equal(retentionCutoffDay(ref, 365), '2025-12-17');
 });
+
+test('validator: strips +build SemVer metadata and normalizes Flutter OS error codes', () => {
+  const pairs: readonly [string, string][] = [
+    ['NO_DEVICES', 'discovery_timeout'],
+    ['CONNECT_FAILED', 'network_error'],
+    ['LOCAL_NETWORK_PERMISSION', 'permission_denied'],
+    ['SAS_MISMATCH', 'E_AUTH'],
+    ['KEY_CHANGED', 'E_AUTH'],
+    ['ENOSPC', 'E_NO_SPACE'],
+    ['IOS_SUSPENDED', 'os_background_limit'],
+  ];
+  for (const [input, expected] of pairs) {
+    const res = validateStatsPayload(
+      JSON.stringify({ ...VALID_SAMPLE, app_ver: '0.0.1-dev+1', event: 'transfer_failed', error_code: input })
+    );
+    assert.equal(res.ok, true, `expected ${input} to pass`);
+    if (res.ok) {
+      assert.equal(res.data.app_ver, '0.0.1-dev');
+      assert.equal(res.data.error_code, expected);
+    }
+  }
+});

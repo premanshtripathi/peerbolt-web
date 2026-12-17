@@ -111,9 +111,10 @@ Each platform implements only the OS primitives Rust cannot access portably:
 | Platform | Native Source Files | Responsibilities |
 | :--- | :--- | :--- |
 | **Android (Kotlin)** | `MainActivity.kt`, `TransferPlatformPlugin.kt`, `AndroidStorageBridge.kt`, `TransferService.kt`, `ClipboardTileService.kt`, `ClipboardTileActivity.kt`, `NotificationActionReceiver.kt`, `QrScannerActivity.kt` | Android Keystore identity wrapping, Storage Access Framework (`ACTION_OPEN_DOCUMENT_TREE` pre-creating `Download/PeerBolt`) zero-copy file descriptors, Foreground Service + WakeLock lifecycle, Quick Settings clipboard tile, interactive notification actions, ZXing QR scanning, and Wi-Fi link speed hints (without storing SSID/BSSID). |
-| **Linux (C++ / GTK)** | `main.cc`, `my_application.cc`, `my_application.h` | Linux Secret Service (`libsecret`) identity keywrap, GTK window/tray lifecycle, and desktop file reveal. |
+| **Linux (C++ / GTK)** | `main.cc`, `my_application.cc`, `my_application.h`, `linux_platform_plugin.cc`, `linux_platform_plugin.h` | Linux Secret Service (`libsecret`) identity keywrap, GTK window/tray lifecycle, and desktop file reveal. |
 | **Windows (C++ / Win32)** | `firewall_and_dpapi_plugin.cpp`, `windows_notifications.cpp`, `flutter_window.cpp`, `win32_window.cpp` | Windows DPAPI (`CryptProtectData` / `CryptUnprotectData`) keywrap, native Windows toast notifications, and firewall rule integration. |
 | **macOS (Swift)** | `AppDelegate.swift`, `MainFlutterWindow.swift`, `PeerBoltPlugin.swift` | macOS Keychain Services keywrap (with ad-hoc Login Keychain fallback), App Sandbox bookmark handling, and Finder reveal. |
+| **iOS (Swift, Preview)** | `PeerBoltPlugin.swift`, `PrivacyInfo.xcprivacy` | Engine/Keychain/AWDL bridge prepared in-tree; iOS app is not yet shipped. |
 
 ---
 

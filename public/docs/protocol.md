@@ -10,7 +10,7 @@ All multi-byte integer fields on the wire are encoded in **big-endian** (network
 
 | Channel | Protocol / Port | Purpose |
 | :--- | :--- | :--- |
-| **Control & Data Lanes** | TCP `41330` (`DEFAULT_TCP_PORT`) | Pre-handshake `Hello`, Noise handshake, encrypted framing, parallel data streams |
+| **Control & Data Lanes** | TCP `41330-41349` (`DEFAULT_TCP_PORT` `41330` with fallback range) | Pre-handshake `Hello`, Noise handshake, encrypted framing, parallel data streams |
 | **UDP Discovery Beacon** | UDP `41318` (`BEACON_UDP_PORT`) | Fixed 128-byte unauthenticated LAN presence hint (`PBB1`) |
 | **mDNS Service Discovery** | UDP `5353` (`MDNS_UDP_PORT`) | `_peerbolt._tcp.local.` zero-config peer discovery |
 

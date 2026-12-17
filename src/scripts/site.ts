@@ -23,7 +23,7 @@ const TRANSPORT_PRESETS: Readonly<Record<string, TransportPreset>> = {
     badge: 'Wi-Fi 6 (5/6 GHz) · Direct LAN',
     streams: '4 parallel NNpsk0 streams',
     zstd: 'Adaptive (skips compressed media)',
-    ceiling: '~80–120 MB/s real link (engine: 1,801 MB/s)',
+    ceiling: '~80–120 MB/s real link (engine: 973 MB/s Safe)',
     note: 'Discovers peers via mDNS UDP 5353 + PBB1 UDP 41318, then races TCP 41330 with 50 ms staggered paths.',
   },
   eth25: {

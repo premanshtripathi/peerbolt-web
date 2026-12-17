@@ -15,8 +15,8 @@ This manual covers building PeerBolt from source, running all verification and f
 
 | Platform | Required Packages / SDKs |
 | :--- | :--- |
-| **Linux (Host & Build)** | `clang`, `cmake`, `ninja-build`, `pkg-config`, `libgtk-3-dev`, `libsecret-1-dev`, `liblzma-dev` (Ubuntu/Debian). For portable all-distro tarballs (`GLIBC <= 2.34`), Docker with `ubuntu:22.04`. |
-| **Android (on Linux/macOS)** | Android SDK (`compileSdk`/`targetSdk` 36), Android NDK **r27+** (required for 16 KB ELF page alignment), JDK 21, `rustup target add aarch64-linux-android`, and `cargo-ndk` (v4.x). |
+| **Linux (Host & Build)** | `clang`, `cmake`, `ninja-build`, `pkg-config`, `libgtk-3-dev`, `libsecret-1-dev`, `liblzma-dev` (Ubuntu/Debian). For portable all-distro tarballs (`GLIBC <= 2.35`), Docker with `ubuntu:22.04`. |
+| **Android (on Linux/macOS)** | Android SDK (`compileSdk`/`targetSdk` 36), Android NDK **r27+** (required for 16 KB ELF page alignment), JDK 17, `rustup target add aarch64-linux-android`, and `cargo-ndk` (v4.x). |
 | **Windows (10 / 11)** | Visual Studio 2022 Build Tools (**Desktop development with C++**), Windows 10/11 SDK, and Rust MSVC target (`x86_64-pc-windows-msvc`). |
 | **macOS (Apple Silicon / Intel)** | Xcode Command Line Tools, CocoaPods, and `aarch64-apple-darwin` (and/or `x86_64-apple-darwin`) Rust target. |
 
@@ -132,7 +132,7 @@ cd ..
 (cd app/android && ./gradlew :app:compileReleaseKotlin :app:testDebugUnitTest)
 ```
 
-### 4.2 Portable Linux (`x86_64`, `GLIBC <= 2.34`)
+### 4.2 Portable Linux (`x86_64`, `GLIBC <= 2.35`)
 
 Building directly on Ubuntu 24.04+ links symbols against `GLIBC 2.38+`, preventing the tarball from running on Ubuntu 22.04, Debian 12, or RHEL 9. Build inside an **Ubuntu 22.04 container** (or equivalent glibc 2.35/2.34 sysroot) for portable binaries:
 
@@ -148,7 +148,7 @@ objdump -T app/build/linux/x64/release/bundle/lib/libpeerbolt_ffi.so \
 
 Desktop integration and firewall helpers are provided under `tools/packaging/linux/`:
 * `in.premansh.peerbolt.desktop` — FreeDesktop `.desktop` launcher entry.
-* `ufw-peerbolt` — UFW application profile (`41330/tcp`, `41318/udp`, `5353/udp`).
+* `ufw-peerbolt` — UFW application profile (`41330:41349/tcp`, `41318/udp`, `5353/udp`).
 * `firewalld-peerbolt.xml` — `firewalld` service definition.
 
 ### 4.3 Windows (`x86_64` Native MSVC Zip)
@@ -188,16 +188,16 @@ install_name_tool -id "@rpath/libpeerbolt_ffi.dylib" \
   "$APP/Contents/Frameworks/libpeerbolt_ffi.dylib"
 codesign --force --deep --sign - "$APP"
 mkdir -p dist
-ditto -c -k --sequesterRsrc --keepParent "$APP" dist/peerbolt-macos.zip
+ditto -c -k --sequesterRsrc --keepParent "$APP" dist/peerbolt-macos-arm64.zip
 ```
 
 *(For public notarized releases, replace `--sign -` with your Apple Developer ID Application identity, enable hardened runtime `--options runtime`, and submit via `xcrun notarytool`.)*
 
 ---
 
-## 5. Fuzzing & Security Verification (`fuzz/`)
+## 5. Fuzzing & Security Verification (`core/fuzz/` & `fuzz/`)
 
-PeerBolt maintains five `cargo-fuzz` (`libFuzzer`) targets covering all untrusted network and disk parsers:
+PeerBolt maintains eight `cargo-fuzz` (`libFuzzer`) targets across `core/fuzz/` and `fuzz/` covering all untrusted network, crypto, compression, and disk parsers (all 8 executed weekly by `.github/workflows/fuzz.yml`):
 
 | Fuzz Target | File | Attack Surface Covered |
 | :--- | :--- | :--- |
@@ -206,6 +206,9 @@ PeerBolt maintains five `cargo-fuzz` (`libFuzzer`) targets covering all untruste
 | `fuzz_control_cbor` | `fuzz/fuzz_targets/fuzz_control_cbor.rs` | CBOR control messages (`OFFER`, `MANIFEST_PAGE`, `CONTROL`, `ERROR`, etc.) |
 | `fuzz_path_sanitizer` | `fuzz/fuzz_targets/fuzz_path_sanitizer.rs` | Wire path validation, traversal (`..`), NUL bytes, Windows reserved names, Unicode normalization |
 | `fuzz_journal_replay` | `fuzz/fuzz_targets/fuzz_journal_replay.rs` | Versioned `PBJ1` + legacy headerless `.peerbolt.journal` replay & truncation recovery |
+| `fuzz_zstd_decompress` | `core/fuzz/fuzz_targets/fuzz_zstd_decompress.rs` | Bounded Zstd streaming decompression and 4 MiB window/bomb caps |
+| `fuzz_noise_handshake` | `core/fuzz/fuzz_targets/fuzz_noise_handshake.rs` | Noise_XX / Noise_NNpsk0 handshake message parsing and prologue binding |
+| `fuzz_manifest_cbor` | `core/fuzz/fuzz_targets/fuzz_manifest_cbor.rs` | Untrusted `MANIFEST_PAGE` CBOR entry and pack descriptor decoding |
 
 **Running a fuzz target (requires Rust nightly + `cargo-fuzz`):**
 
