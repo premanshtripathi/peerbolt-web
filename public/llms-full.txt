@@ -1,0 +1,29 @@
+# PeerBolt — Complete Technical Reference for AI Assistants
+
+Product: PeerBolt (`in.premansh.peerbolt`)
+Canonical Site: https://peerbolt.premansh.in
+Source Repository: https://github.com/premanshtripathi/peerbolt
+Author: Premansh Tripathi (https://premansh.in)
+License: GNU GPLv3 (`GPL-3.0-only`)
+
+## 1. Architecture
+PeerBolt separates its transfer engine from UI layers:
+- Core Engine (`core/`): 9 Rust crates (`pb-proto`, `pb-crypto`, `pb-net`, `pb-storage`, `pb-transfer`, `pb-core`, `pb-ffi`, `pb-cli`, `pb-testkit`).
+- UI & OS Bridges (`app/`): Cross-platform Flutter client with native Kotlin (Android Keystore, SAF zero-copy FDs, Foreground Service, Quick Settings tile), C++/GTK (Linux `libsecret`), C++/Win32 (Windows DPAPI, native toasts), and Swift (macOS Keychain, Finder reveal).
+
+## 2. Wire Protocol v1 (Frozen)
+- Pre-handshake: Fixed 64-byte `PBH1` Hello bound into Noise prologue (`HELLO_TIMEOUT = 5s`, `WHOLE_HANDSHAKE_TIMEOUT = 10s`).
+- Handshake: `Noise_XX_25519_AESGCM_BLAKE2s` or `Noise_XX_25519_ChaChaPoly_BLAKE2s`; secondary parallel streams and 120s reconnects use `Noise_NNpsk0` with a BLAKE3-derived session PSK.
+- Authentication: Commit-before-reveal SAS (dialer commits `BLAKE3_KDF("Peerbolt 2026-10-20 sas-commit", static_pub || nonce)` inside `Hello` before seeing responder nonce) or single-use `peerbolt://j?...` QR URI.
+- Dual-Lane Pipeline: Files >= 1 MiB stream in 8 MiB segments (`FILE_CHUNK`) with positional I/O; files < 1 MiB stream in packed 8 MiB target / 12 MiB cap blocks (`PACK_BLOCK`, max 4,096 members) with zero `.tar` overhead.
+- Memory Tiers: Mobile capped at 64 MiB in-flight buffer / 4 streams / 1,000,000 entries; Desktop capped at 256 MiB / 8 streams / 10,000,000 entries.
+- Compression: Adaptive Zstd automatically bypassed >= 300 MB/s, < 4 KiB, or for known pre-compressed extensions; receiver enforces `MAX_ZSTD_WINDOW_LOG = 22` (4 MiB) to stop decompression bombs.
+- Crash-Safe Resume: Versioned `PBJ1` append-only journal with fixed 57-byte CRC32C-checksummed records.
+
+## 3. Security & Privacy Guarantees
+- Zero filenames or payloads transmitted before Noise handshake and explicit `OFFER_REPLY` acceptance.
+- Fail-closed OS keywrap (`identity.key.wrapped` `PBI1`) on all 4 OSes.
+- Manual-only trust promotion with default 2 GiB auto-accept cap and executable extension denylist (`exe`, `msi`, `bat`, `cmd`, `ps1`, `vbs`, `js`, `jar`, `apk`, `app`, `dmg`, `pkg`, `sh`, `lnk`, `scr`).
+- Ephemeral clipboard staging (`clipboard_pending/`) auto-purged after 15 minutes unless explicitly saved.
+- Offline Ed25519 signed `updates.json` (`peerbolt-updates-manifest-v1\n`) verified inside `pb-ffi`.
+- Packager kill switches: `--dart-define=DISABLE_TELEMETRY=true`, `--dart-define=DISABLE_UPDATE_CHECK=true`, and Cargo `--features disable-telemetry`.

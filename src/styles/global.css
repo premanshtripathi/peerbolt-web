@@ -1,0 +1,309 @@
+/* Copyright (C) 2026 Premansh Tripathi */
+/* SPDX-License-Identifier: GPL-3.0-only */
+
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --bg-code: #0f172a;
+  --text-primary: #0b1220;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --text-code: #e2e8f0;
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --accent: #1e88e5;
+  --accent-hover: #1565c0;
+  --accent-cyan: #06b6d4;
+  --accent-soft: rgba(30, 136, 229, 0.1);
+  --grid-dot: rgba(15, 23, 42, 0.08);
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px -12px rgba(15, 23, 42, 0.08);
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg-canvas: #090e1a;
+  --bg-surface: #0f172a;
+  --bg-subtle: #162033;
+  --bg-code: #060a14;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --text-code: #e2e8f0;
+  --border-subtle: #1e293b;
+  --border-strong: #334155;
+  --accent: #38bdf8;
+  --accent-hover: #7dd3fc;
+  --accent-cyan: #22d3ee;
+  --accent-soft: rgba(56, 189, 248, 0.14);
+  --grid-dot: rgba(148, 163, 184, 0.12);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 28px -12px rgba(0, 0, 0, 0.55);
+  color-scheme: dark;
+}
+
+@layer base {
+  html {
+    font-family: 'Inter Variable', system-ui, -apple-system, sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  code,
+  pre,
+  kbd,
+  .font-mono {
+    font-family: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, monospace;
+  }
+}
+
+.pb-dot-grid {
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.pb-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+  border-radius: 1rem;
+  transition: border-color 160ms ease, transform 160ms ease;
+}
+
+.pb-card:hover {
+  border-color: var(--border-strong);
+}
+
+.pb-card[data-recommended="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), var(--shadow-card);
+}
+
+.pb-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.7rem 1.25rem;
+  border-radius: 0.75rem;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  color: #ffffff;
+  background: linear-gradient(135deg, #1565c0, #1e88e5 60%, #0891b2);
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+
+.pb-btn-primary:hover {
+  opacity: 0.94;
+  transform: translateY(-1px);
+}
+
+.pb-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.7rem 1.25rem;
+  border-radius: 0.75rem;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  color: var(--text-primary);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.pb-btn-secondary:hover {
+  border-color: var(--accent);
+  background-color: var(--bg-subtle);
+}
+
+.pb-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.7rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--accent);
+  background-color: var(--accent-soft);
+  border: 1px solid rgba(30, 136, 229, 0.25);
+}
+
+.pb-code-block {
+  background-color: var(--bg-code);
+  color: var(--text-code);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.75rem;
+  padding: 1rem 1.125rem;
+  overflow-x: auto;
+  font-size: 0.8125rem;
+  line-height: 1.65;
+}
+
+.pb-copy-btn {
+  padding: 0.3rem 0.65rem;
+  border-radius: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+
+.pb-copy-btn:hover,
+.pb-copy-btn[data-copied="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* LAN visualizer stream pulse */
+@keyframes pb-flow {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.pb-stream-line {
+  stroke-dasharray: 6 6;
+  animation: pb-flow 1.4s linear infinite;
+}
+
+.pb-stream-line-alt {
+  stroke-dasharray: 4 8;
+  animation: pb-flow 1.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pb-stream-line,
+  .pb-stream-line-alt {
+    animation: none;
+  }
+}
+
+/* Clean prose styling for build-time rendered Markdown docs */
+.pb-prose {
+  color: var(--text-primary);
+  line-height: 1.75;
+}
+
+.pb-prose h1 {
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  margin-bottom: 1rem;
+}
+
+.pb-prose h2 {
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  margin-top: 2.25rem;
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.pb-prose h3 {
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.pb-prose p,
+.pb-prose ul,
+.pb-prose ol {
+  margin-bottom: 1rem;
+  color: var(--text-secondary);
+}
+
+.pb-prose ul {
+  list-style: disc;
+  padding-left: 1.4rem;
+}
+
+.pb-prose ol {
+  list-style: decimal;
+  padding-left: 1.4rem;
+}
+
+.pb-prose li {
+  margin-bottom: 0.35rem;
+}
+
+.pb-prose strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.pb-prose a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.pb-prose code {
+  font-size: 0.85em;
+  padding: 0.15rem 0.35rem;
+  border-radius: 0.35rem;
+  background-color: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.pb-prose pre {
+  background-color: var(--bg-code);
+  color: var(--text-code);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.75rem;
+  padding: 1rem;
+  overflow-x: auto;
+  margin: 1.25rem 0;
+}
+
+.pb-prose pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  font-size: 0.8125rem;
+}
+
+.pb-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.25rem 0;
+  font-size: 0.875rem;
+  display: block;
+  overflow-x: auto;
+}
+
+.pb-prose th,
+.pb-prose td {
+  border: 1px solid var(--border-subtle);
+  padding: 0.6rem 0.8rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.pb-prose th {
+  background-color: var(--bg-subtle);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.pb-prose blockquote {
+  border-left: 3px solid var(--accent);
+  background-color: var(--bg-subtle);
+  padding: 0.75rem 1rem;
+  border-radius: 0 0.5rem 0.5rem 0;
+  margin: 1.25rem 0;
+}

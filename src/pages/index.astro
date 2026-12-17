@@ -1,0 +1,215 @@
+---
+// Copyright (C) 2026 Premansh Tripathi
+// SPDX-License-Identifier: GPL-3.0-only
+
+import BaseLayout from '../layouts/BaseLayout.astro';
+import LanVisualizer from '../components/LanVisualizer.astro';
+import { SITE } from '../config/site';
+import releases from '../data/releases.json';
+
+const features = [
+  {
+    tag: 'CRYPTOGRAPHY',
+    title: 'Noise_XX E2EE & Commit-Before-Reveal SAS',
+    body: 'Mutual X25519 authentication with AES-256-GCM or ChaCha20-Poly1305 AEAD. Dialers commit to their nonce before seeing the responder nonce—blocking offline SAS grinding.',
+  },
+  {
+    tag: 'THROUGHPUT',
+    title: 'Dual-Lane Multi-Stream Rust Pipeline',
+    body: 'Large files (>= 1 MiB) stream in 8 MiB positional segments across adaptive parallel TCP streams; small files pack into 8–12 MiB blocks with zero tar archive overhead.',
+  },
+  {
+    tag: 'IDENTITY SAFETY',
+    title: 'Fail-Closed 4-OS Hardware Keywrap',
+    body: 'Long-term device keys are sealed with Android Keystore, Windows DPAPI, macOS Keychain, or Linux libsecret. Startup fails closed rather than silently writing plaintext keys.',
+  },
+  {
+    tag: 'RELIABILITY',
+    title: 'Crash-Safe PBJ1 Resumption',
+    body: 'An append-only versioned journal with 57-byte CRC32C records tracks verified segments. Interrupted multi-gigabyte transfers resume from the last committed chunk.',
+  },
+  {
+    tag: 'ANDROID',
+    title: 'Scoped Storage Zero-Copy I/O & 16 KB ELF',
+    body: 'Native Kotlin bridges detach raw file descriptors directly into Rust for SAF folders with automatic Download/PeerBolt pre-creation and 16 KB page alignment for arm64-v8a.',
+  },
+  {
+    tag: 'PRIVACY',
+    title: 'Zero Accounts, Zero Relays, Kill-Switch Ready',
+    body: 'Core transfers never touch the internet. Optional anonymous stats are OFF by default (7 coarse buckets only) and can be stripped at compile time for F-Droid or Linux distros.',
+  },
+] as const;
+
+const faqs = [
+  {
+    q: 'Does PeerBolt require internet access or an account?',
+    a: 'No. Discovery and file transfers happen strictly over your local Wi-Fi, hotspot, Ethernet, or USB tether. Zero accounts, zero cloud relay servers, and zero file metadata ever leave your LAN.',
+  },
+  {
+    q: 'How does PeerBolt prevent man-in-the-middle attacks on shared Wi-Fi?',
+    a: 'Every connection runs a Noise_XX handshake bound to a 64-byte PBH1 prologue and displays a commit-before-reveal 6-digit / 4-word SAS (or single-use QR URI). Once paired, any key change triggers a hard warning and blocks silent auto-accept.',
+  },
+  {
+    q: 'Why GPL-3.0-only with a Non-Exclusive CLA?',
+    a: 'GPLv3 guarantees PeerBolt remains auditable free software for everyone. The non-exclusive CLA lets contributors keep full ownership of their code while allowing distribution on app stores with stricter terms.',
+  },
+] as const;
+
+const softwareJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: SITE.name,
+  applicationCategory: 'UtilitiesApplication',
+  operatingSystem: 'Android, Linux, Windows, macOS',
+  softwareVersion: releases.version,
+  license: 'https://www.gnu.org/licenses/gpl-3.0.en.html',
+  url: SITE.siteUrl,
+  downloadUrl: `${SITE.siteUrl}/downloads`,
+  description: SITE.description,
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+  author: {
+    '@type': 'Person',
+    '@id': `${SITE.authorUrl}/#person`,
+    name: SITE.authorName,
+    url: SITE.authorUrl,
+  },
+};
+
+const faqJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: faqs.map((item) => ({
+    '@type': 'Question',
+    name: item.q,
+    acceptedAnswer: { '@type': 'Answer', text: item.a },
+  })),
+};
+---
+
+<BaseLayout title={SITE.name} canonicalPath="/" jsonLd={[softwareJsonLd, faqJsonLd]}>
+  <section class="pb-dot-grid border-b border-[var(--border-subtle)]">
+    <div class="mx-auto grid max-w-6xl items-center gap-10 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:py-22">
+      <div class="lg:col-span-6">
+        <span class="pb-badge">v1 Wire Protocol · Pure Rust Core · GPL-3.0-only</span>
+        <h1 class="mt-5 text-4xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-5xl">
+          Full-speed LAN file sharing, built like systems software.
+        </h1>
+        <p class="mt-5 text-lg leading-relaxed text-[var(--text-secondary)]">
+          Move gigabyte videos, nested project folders, and clipboard items directly between Android, Linux, Windows, and macOS—end-to-end encrypted with Noise_XX and verified with BLAKE3.
+        </p>
+
+        <div class="mt-8 flex flex-wrap gap-3">
+          <a href="/downloads" data-hero-download class="pb-btn-primary">
+            Download PeerBolt ({releases.version})
+          </a>
+          <a href="/architecture" class="pb-btn-secondary">
+            Explore Architecture
+          </a>
+        </div>
+
+        <p class="mt-4 text-xs font-mono text-[var(--text-muted)]">
+          Zero cloud relays · Zero accounts · Offline Ed25519 signed updates · <a href="/downloads#checksums" class="underline hover:text-[var(--accent)]">Verify SHA-256</a>
+        </p>
+      </div>
+
+      <div class="lg:col-span-6">
+        <LanVisualizer />
+      </div>
+    </div>
+  </section>
+
+  <!-- Proof Metrics Strip -->
+  <section class="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+    <div class="mx-auto grid max-w-6xl grid-cols-2 gap-6 px-4 py-8 sm:px-6 md:grid-cols-4">
+      <div>
+        <div class="font-mono text-2xl font-extrabold text-[var(--text-primary)]">4.76 GB/s</div>
+        <div class="mt-1 text-xs text-[var(--text-secondary)]">BLAKE3 subtree hashing (local micro-bench)</div>
+      </div>
+      <div>
+        <div class="font-mono text-2xl font-extrabold text-[var(--text-primary)]">14,153 /s</div>
+        <div class="mt-1 text-xs text-[var(--text-secondary)]">Small-file packed throughput (loopback B4)</div>
+      </div>
+      <div>
+        <div class="font-mono text-2xl font-extrabold text-[var(--text-primary)]">4 OSes</div>
+        <div class="mt-1 text-xs text-[var(--text-secondary)]">Fail-closed Keystore, DPAPI, Keychain, libsecret</div>
+      </div>
+      <div>
+        <div class="font-mono text-2xl font-extrabold text-[var(--text-primary)]">422 Tests</div>
+        <div class="mt-1 text-xs text-[var(--text-secondary)]">263 Rust chaos/fuzz/wire + 159 Flutter tests</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Bento Feature Grid -->
+  <section class="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+    <div class="max-w-2xl">
+      <h2 class="text-2xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-3xl">
+        Engineered for hostile Wi-Fi and giant folders
+      </h2>
+      <p class="mt-3 text-[var(--text-secondary)]">
+        Every boundary—wire framing, compression window memory, path sanitization, and OS key storage—is enforced in a 9-crate Rust core before bytes ever touch disk.
+      </p>
+    </div>
+
+    <div class="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+      {features.map((feat) => (
+        <article class="pb-card p-6">
+          <div class="font-mono text-xs font-semibold tracking-wider text-[var(--accent)]">{feat.tag}</div>
+          <h3 class="mt-2.5 text-lg font-bold text-[var(--text-primary)]">{feat.title}</h3>
+          <p class="mt-2.5 text-sm leading-relaxed text-[var(--text-secondary)]">{feat.body}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <!-- Quick OS & Checksum Strip -->
+  <section class="mx-auto max-w-6xl px-4 pb-8 sm:px-6">
+    <div class="pb-card p-6 sm:p-8">
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 class="text-xl font-bold text-[var(--text-primary)]">Verified Release Artifacts ({releases.version})</h2>
+          <p class="mt-1 text-sm text-[var(--text-secondary)]">
+            Every release ships with deterministic <code class="font-mono">SHA256SUMS.txt</code> hashes and per-OS setup guides.
+          </p>
+        </div>
+        <a href="/downloads" class="pb-btn-secondary text-sm">All Downloads &amp; Verification</a>
+      </div>
+
+      <div class="mt-6 grid gap-3 sm:grid-cols-3">
+        {(['android', 'linux', 'windows'] as const).map((key) => {
+          const item = releases.artifacts[key];
+          return (
+            <div data-os-card={key} class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-semibold text-[var(--text-primary)]">{item.label}</span>
+                <span data-os-badge hidden class="rounded bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent)]">
+                  Your OS
+                </span>
+              </div>
+              <div class="mt-1 font-mono text-xs text-[var(--text-secondary)]">{item.filename} · {item.size}</div>
+              <div class="mt-3 flex items-center justify-between gap-2">
+                <code class="truncate font-mono text-[11px] text-[var(--text-muted)]">{item.sha256}</code>
+                <button type="button" class="pb-copy-btn shrink-0" data-copy-text={`${item.sha256}  ${item.filename}`}>
+                  Copy SHA
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+    <h2 class="text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">Frequently Asked Questions</h2>
+    <div class="mt-6 grid gap-4 md:grid-cols-3">
+      {faqs.map((item) => (
+        <article class="pb-card p-5">
+          <h3 class="text-base font-bold text-[var(--text-primary)]">{item.q}</h3>
+          <p class="mt-2.5 text-sm leading-relaxed text-[var(--text-secondary)]">{item.a}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+</BaseLayout>

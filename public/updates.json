@@ -1,0 +1,18 @@
+{
+  "latest_version": "0.0.1-dev",
+  "min_recommended_version": "0.0.1-dev",
+  "urgency": "info",
+  "released_at": "2026-12-17T00:00:00Z",
+  "message": "Pre-release placeholder manifest. Production releases are offline-signed with Ed25519.",
+  "changelog": [
+    "Initial PeerBolt v1 wire protocol, 4-OS fail-closed keywrap, and cross-platform builds."
+  ],
+  "downloads": {
+    "android": "https://peerbolt.premansh.in/downloads#android",
+    "android_play": "https://play.google.com/store/apps/details?id=in.premansh.peerbolt",
+    "linux": "https://peerbolt.premansh.in/downloads#linux",
+    "windows": "https://peerbolt.premansh.in/downloads#windows",
+    "macos": "https://peerbolt.premansh.in/downloads#macos",
+    "default": "https://peerbolt.premansh.in/downloads"
+  }
+}

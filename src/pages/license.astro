@@ -1,0 +1,38 @@
+---
+// Copyright (C) 2026 Premansh Tripathi
+// SPDX-License-Identifier: GPL-3.0-only
+
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { renderSyncedMarkdown } from '../lib/markdown';
+import { SITE } from '../config/site';
+
+const claHtml = renderSyncedMarkdown('CLA.md');
+---
+
+<BaseLayout
+  title="License (GPLv3) & Non-Exclusive CLA"
+  description="PeerBolt is licensed under GNU GPL-3.0-only with a non-exclusive Contributor License Agreement."
+  canonicalPath="/license"
+>
+  <section class="mx-auto max-w-4xl px-4 py-14 sm:px-6">
+    <span class="pb-badge font-mono">GNU GPL-3.0-only · Non-Exclusive CLA</span>
+    <h1 class="mt-4 text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-4xl">
+      License &amp; Contributor Agreement
+    </h1>
+    <p class="mt-3 text-base leading-relaxed text-[var(--text-secondary)]">
+      Copyright &copy; 2026 {SITE.authorName}. PeerBolt is free software licensed under the <strong>GNU General Public License v3.0 (<code class="font-mono">GPL-3.0-only</code>)</strong>. You are free to run, audit, modify, and redistribute the software under GPLv3 terms.
+    </p>
+
+    <div class="mt-6 flex flex-wrap gap-3">
+      <a href={`${SITE.repoUrl}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer" class="pb-btn-primary text-sm">
+        Read Verbatim GPLv3 LICENSE
+      </a>
+      <a href={`${SITE.repoUrl}/blob/main/CONTRIBUTING.md`} target="_blank" rel="noopener noreferrer" class="pb-btn-secondary text-sm">
+        Contributing Guide
+      </a>
+    </div>
+
+    <hr class="my-12 border-[var(--border-subtle)]" />
+    <article id="cla" class="pb-prose" set:html={claHtml} />
+  </section>
+</BaseLayout>

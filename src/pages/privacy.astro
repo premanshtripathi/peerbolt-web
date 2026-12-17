@@ -1,0 +1,22 @@
+---
+// Copyright (C) 2026 Premansh Tripathi
+// SPDX-License-Identifier: GPL-3.0-only
+
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { renderSyncedMarkdown } from '../lib/markdown';
+
+const privacyHtml = renderSyncedMarkdown('PRIVACY.md');
+---
+
+<BaseLayout
+  title="Privacy Policy"
+  description="Authoritative PeerBolt Privacy Policy covering offline LAN operation, zero-PII opt-in stats, and Google Play / F-Droid / DPDP compliance."
+  canonicalPath="/privacy"
+>
+  <section class="mx-auto max-w-4xl px-4 py-14 sm:px-6">
+    <div class="mb-8 border-b border-[var(--border-subtle)] pb-5">
+      <span class="pb-badge font-mono">Authoritative Policy · Synced from peerbolt/docs/PRIVACY.md</span>
+    </div>
+    <article class="pb-prose" set:html={privacyHtml} />
+  </section>
+</BaseLayout>

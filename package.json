@@ -1,0 +1,45 @@
+{
+  "name": "peerbolt-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "sync:docs": "node scripts/sync-docs.mjs",
+    "dev": "astro dev",
+    "build": "astro build && node scripts/check-csp.mjs",
+    "preview": "astro preview",
+    "check:types": "tsc --noEmit && tsc -p tsconfig.worker.json",
+    "check": "astro check && npm run check:types",
+    "test:worker": "node --test worker/stats.test.ts",
+    "wrangler:dev": "npm run build && wrangler dev",
+    "wrangler:deploy": "npm run build && wrangler deploy",
+    "d1:migrate:local": "wrangler d1 migrations apply peerbolt-stats --local",
+    "d1:migrate:remote": "wrangler d1 migrations apply peerbolt-stats --remote"
+  },
+  "dependencies": {
+    "@astrojs/sitemap": "^3.7.8",
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "^7.5.2",
+    "marked": "^15.0.0",
+    "tailwindcss": "^4.3.5"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.4",
+    "@cloudflare/workers-types": "^5.20261214.1",
+    "typescript": "^5.8.2",
+    "wrangler": "^4.175.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261210.1": true
+  },
+  "overrides": {
+    "css-what": "^8.1.0",
+    "css-select": "^7.0.0"
+  }
+}

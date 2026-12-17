@@ -1,0 +1,142 @@
+---
+// Copyright (C) 2026 Premansh Tripathi
+// SPDX-License-Identifier: GPL-3.0-only
+
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { SITE } from '../config/site';
+import releases from '../data/releases.json';
+
+const osOrder = ['android', 'linux', 'windows', 'macos'] as const;
+
+const sha256Text = osOrder
+  .filter((key) => releases.artifacts[key].status === 'ready')
+  .map((key) => `${releases.artifacts[key].sha256}  ${releases.artifacts[key].filename}`)
+  .join('\n');
+---
+
+<BaseLayout
+  title="Downloads & SHA-256 Verification"
+  description="Download official PeerBolt binaries for Android, Linux, Windows, and macOS with deterministic SHA256SUMS verification."
+  canonicalPath="/downloads"
+>
+  <section class="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+    <div class="max-w-3xl">
+      <span class="pb-badge font-mono">Release {releases.version} · {releases.channel}</span>
+      <h1 class="mt-4 text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-4xl">
+        Download PeerBolt
+      </h1>
+      <p class="mt-3 text-base leading-relaxed text-[var(--text-secondary)]">
+        Official binaries are distributed via GitHub Releases with deterministic <code class="font-mono">SHA256SUMS.txt</code> digests. No bundled adware, no telemetry by default, and full source available under GPLv3.
+      </p>
+    </div>
+
+    <div class="mt-10 grid gap-5 md:grid-cols-2">
+      {osOrder.map((key) => {
+        const item = releases.artifacts[key];
+        const isReady = item.status === 'ready';
+        return (
+          <article id={key} data-os-card={key} class="pb-card flex flex-col justify-between p-6">
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <h2 class="text-xl font-bold text-[var(--text-primary)]">{item.label}</h2>
+                <div class="flex items-center gap-2">
+                  <span data-os-badge hidden class="rounded bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent)]">
+                    Recommended
+                  </span>
+                  <span class="rounded border border-[var(--border-subtle)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
+                    {isReady ? item.size : 'Pending'}
+                  </span>
+                </div>
+              </div>
+
+              <p class="mt-2 text-sm text-[var(--text-secondary)]">{item.requirements}</p>
+
+              <div class="mt-4 rounded-lg bg-[var(--bg-subtle)] p-3 font-mono text-xs">
+                <div class="text-[var(--text-primary)]">{item.filename}</div>
+                <div class="mt-1 break-all text-[var(--text-muted)]">SHA-256: {item.sha256}</div>
+              </div>
+            </div>
+
+            <div class="mt-5 flex flex-wrap items-center gap-2.5">
+              {isReady ? (
+                <a href={releases.githubReleaseTagUrl} target="_blank" rel="noopener noreferrer" class="pb-btn-primary text-sm">
+                  Download via GitHub Releases
+                </a>
+              ) : (
+                <span class="pb-btn-secondary text-sm opacity-75">Apple Silicon Build Pending</span>
+              )}
+              <a href={`/install/${key}`} class="pb-btn-secondary text-sm">
+                Install Guide
+              </a>
+              {isReady && (
+                <button
+                  type="button"
+                  class="pb-copy-btn"
+                  data-copy-text={`${item.sha256}  ${item.filename}`}
+                >
+                  Copy SHA-256
+                </button>
+              )}
+            </div>
+          </article>
+        );
+      })}
+    </div>
+
+    <!-- Verification Block -->
+    <section id="checksums" class="mt-14 pb-card p-6 sm:p-8">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-bold text-[var(--text-primary)]">Verify Your Download (SHA256SUMS.txt)</h2>
+          <p class="mt-1 text-sm text-[var(--text-secondary)]">
+            Always verify the cryptographic hash before running binaries downloaded from any mirror.
+          </p>
+        </div>
+        <button type="button" class="pb-copy-btn" data-copy-text={sha256Text}>
+          Copy All Sums
+        </button>
+      </div>
+
+      <pre class="pb-code-block mt-4"><code>{sha256Text}</code></pre>
+
+      <div class="mt-5 grid gap-4 md:grid-cols-3">
+        <div>
+          <div class="font-mono text-xs font-semibold text-[var(--accent)]">LINUX</div>
+          <pre class="pb-code-block mt-1.5"><code>sha256sum -c SHA256SUMS.txt --ignore-missing</code></pre>
+        </div>
+        <div>
+          <div class="font-mono text-xs font-semibold text-[var(--accent)]">WINDOWS (POWERSHELL)</div>
+          <pre class="pb-code-block mt-1.5"><code>Get-FileHash .\peerbolt-windows-x64.zip -Algorithm SHA256</code></pre>
+        </div>
+        <div>
+          <div class="font-mono text-xs font-semibold text-[var(--accent)]">MACOS</div>
+          <pre class="pb-code-block mt-1.5"><code>shasum -a 256 peerbolt-macos-arm64.zip</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Distribution Channels & Packager Flags -->
+    <section class="mt-10 grid gap-5 md:grid-cols-2">
+      <div class="pb-card p-6">
+        <h2 class="text-lg font-bold text-[var(--text-primary)]">App Stores &amp; Reproducible Packagers</h2>
+        <p class="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
+          Google Play and F-Droid distribution packages are prepared alongside GitHub Releases. Packagers (F-Droid, Flatpak, Debian, Arch) can strip optional update checks and anonymous stats completely at compile time:
+        </p>
+        <pre class="pb-code-block mt-3"><code>flutter build apk --release \
+  --dart-define=DISABLE_TELEMETRY=true \
+  --dart-define=DISABLE_UPDATE_CHECK=true</code></pre>
+      </div>
+
+      <div class="pb-card p-6">
+        <h2 class="text-lg font-bold text-[var(--text-primary)]">Offline-Signed Update Manifest</h2>
+        <p class="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
+          Production builds verify <a href="/updates.json" class="text-[var(--accent)] underline">/updates.json</a> inside the Rust <code class="font-mono">pb-ffi</code> library using a domain-separated Ed25519 signature (<code class="font-mono">peerbolt-updates-manifest-v1\n</code>), with automatic fallback to the GitHub Pages mirror and <code class="font-mono">ETag</code> / <code class="font-mono">304</code> caching.
+        </p>
+        <div class="mt-4 flex flex-wrap gap-2.5">
+          <a href="/updates.json" class="pb-btn-secondary text-sm">Inspect updates.json</a>
+          <a href={`${SITE.repoUrl}/blob/main/docs/CLI.md`} target="_blank" rel="noopener noreferrer" class="pb-btn-secondary text-sm">CLI Reference</a>
+        </div>
+      </div>
+    </section>
+  </section>
+</BaseLayout>

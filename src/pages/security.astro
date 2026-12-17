@@ -1,0 +1,27 @@
+---
+// Copyright (C) 2026 Premansh Tripathi
+// SPDX-License-Identifier: GPL-3.0-only
+
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { renderSyncedMarkdown } from '../lib/markdown';
+
+const securityPolicyHtml = renderSyncedMarkdown('SECURITY.md');
+const securityModelHtml = renderSyncedMarkdown('SECURITY_MODEL.md');
+---
+
+<BaseLayout
+  title="Security Policy & Threat Model"
+  description="PeerBolt responsible vulnerability disclosure policy (RFC 9116) and cryptographic threat model synced directly from the public repository."
+  canonicalPath="/security"
+>
+  <section class="mx-auto max-w-4xl px-4 py-14 sm:px-6">
+    <div class="mb-8 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-5">
+      <span class="pb-badge font-mono">RFC 9116 · Synced from peerbolt</span>
+      <a href="/.well-known/security.txt" class="pb-btn-secondary text-xs">/.well-known/security.txt</a>
+    </div>
+
+    <article class="pb-prose" set:html={securityPolicyHtml} />
+    <hr class="my-14 border-[var(--border-subtle)]" />
+    <article id="model" class="pb-prose" set:html={securityModelHtml} />
+  </section>
+</BaseLayout>

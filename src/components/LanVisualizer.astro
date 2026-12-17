@@ -1,0 +1,71 @@
+---
+// Copyright (C) 2026 Premansh Tripathi
+// SPDX-License-Identifier: GPL-3.0-only
+---
+
+<div class="pb-card p-5 sm:p-6">
+  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3 text-xs font-mono text-[var(--text-secondary)]">
+    <span class="font-semibold text-[var(--text-primary)]">DIRECT LAN TUNNEL · 0 CLOUD HOPS</span>
+    <span class="rounded bg-[var(--accent-soft)] px-2 py-0.5 font-semibold text-[var(--accent)]">Noise_XX + BLAKE3</span>
+  </div>
+
+  <div class="my-5">
+    <svg
+      viewBox="0 0 560 170"
+      role="img"
+      aria-label="Direct peer-to-peer encrypted multi-stream LAN transfer between two devices with zero cloud relay"
+      class="h-auto w-full"
+    >
+      <defs>
+        <linearGradient id="pb-tunnel-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#1E88E5" />
+          <stop offset="100%" stop-color="#06B6D4" />
+        </linearGradient>
+      </defs>
+
+      <!-- Sender Node -->
+      <rect x="12" y="28" width="136" height="114" rx="14" fill="var(--bg-subtle)" stroke="var(--border-strong)" stroke-width="1.5" />
+      <text x="80" y="66" text-anchor="middle" fill="var(--text-primary)" font-size="13" font-weight="700">Sender Device</text>
+      <text x="80" y="88" text-anchor="middle" fill="var(--text-secondary)" font-size="11" font-family="monospace">Android / Linux</text>
+      <rect x="30" y="104" width="100" height="22" rx="6" fill="var(--accent-soft)" />
+      <text x="80" y="119" text-anchor="middle" fill="var(--accent)" font-size="10" font-family="monospace">Keywrap: Active</text>
+
+      <!-- Parallel Encrypted Streams -->
+      <path d="M148 56 L412 56" stroke="url(#pb-tunnel-grad)" stroke-width="2.5" fill="none" class="pb-stream-line" />
+      <path d="M148 76 L412 76" stroke="url(#pb-tunnel-grad)" stroke-width="2.5" fill="none" class="pb-stream-line-alt" />
+      <path d="M148 96 L412 96" stroke="url(#pb-tunnel-grad)" stroke-width="2.5" fill="none" class="pb-stream-line" />
+      <path d="M148 116 L412 116" stroke="url(#pb-tunnel-grad)" stroke-width="2.5" fill="none" class="pb-stream-line-alt" />
+
+      <!-- Center Protocol Pill -->
+      <rect x="200" y="60" width="160" height="50" rx="10" fill="var(--bg-surface)" stroke="var(--accent)" stroke-width="1.5" />
+      <text x="280" y="81" text-anchor="middle" fill="var(--text-primary)" font-size="11" font-weight="700" font-family="monospace">AES-256-GCM / ChaCha20</text>
+      <text x="280" y="98" text-anchor="middle" fill="var(--text-secondary)" font-size="10" font-family="monospace">4-8x TCP · 8 MiB Chunks</text>
+
+      <!-- Receiver Node -->
+      <rect x="412" y="28" width="136" height="114" rx="14" fill="var(--bg-subtle)" stroke="var(--border-strong)" stroke-width="1.5" />
+      <text x="480" y="66" text-anchor="middle" fill="var(--text-primary)" font-size="13" font-weight="700">Receiver Device</text>
+      <text x="480" y="88" text-anchor="middle" fill="var(--text-secondary)" font-size="11" font-family="monospace">Windows / macOS</text>
+      <rect x="430" y="104" width="100" height="22" rx="6" fill="var(--accent-soft)" />
+      <text x="480" y="119" text-anchor="middle" fill="var(--accent)" font-size="10" font-family="monospace">PBJ1 Resume: On</text>
+    </svg>
+  </div>
+
+  <div class="grid grid-cols-2 gap-2 text-xs font-mono sm:grid-cols-4">
+    <div class="rounded-lg bg-[var(--bg-subtle)] px-2.5 py-2">
+      <div class="text-[var(--text-muted)]">PORTS</div>
+      <div class="font-semibold text-[var(--text-primary)]">TCP 41330</div>
+    </div>
+    <div class="rounded-lg bg-[var(--bg-subtle)] px-2.5 py-2">
+      <div class="text-[var(--text-muted)]">HANDSHAKE</div>
+      <div class="font-semibold text-[var(--text-primary)]">PBH1 + SAS</div>
+    </div>
+    <div class="rounded-lg bg-[var(--bg-subtle)] px-2.5 py-2">
+      <div class="text-[var(--text-muted)]">INTEGRITY</div>
+      <div class="font-semibold text-[var(--text-primary)]">BLAKE3 Tree</div>
+    </div>
+    <div class="rounded-lg bg-[var(--bg-subtle)] px-2.5 py-2">
+      <div class="text-[var(--text-muted)]">RELAY</div>
+      <div class="font-semibold text-[var(--accent)]">None (LAN)</div>
+    </div>
+  </div>
+</div>

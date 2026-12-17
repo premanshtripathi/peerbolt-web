@@ -1,0 +1,6 @@
+Contact: https://github.com/premanshtripathi/peerbolt/security/advisories/new
+Contact: mailto:premanshtripathi@gmail.com
+Expires: 2027-12-31T23:59:59.000Z
+Preferred-Languages: en, hi
+Canonical: https://peerbolt.premansh.in/.well-known/security.txt
+Policy: https://peerbolt.premansh.in/security
