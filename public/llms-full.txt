@@ -1,29 +1,1155 @@
-# PeerBolt — Complete Technical Reference for AI Assistants
+# PeerBolt — Complete Authoritative Technical Reference (llms-full.txt)
 
-Product: PeerBolt (`in.premansh.peerbolt`)
-Canonical Site: https://peerbolt.premansh.in
-Source Repository: https://github.com/premanshtripathi/peerbolt
-Author: Premansh Tripathi (https://premansh.in)
-License: GNU GPLv3 (`GPL-3.0-only`)
+Canonical Website: [https://peerbolt.premansh.in](https://peerbolt.premansh.in)
+Source Repository: [https://github.com/premanshtripathi/peerbolt](https://github.com/premanshtripathi/peerbolt)
+Version: 0.0.1-dev (pre-release)
+Author: Premansh Tripathi ([https://premansh.in](https://premansh.in))
+License: GNU GPLv3 (GPL-3.0-only) with Non-Exclusive CLA
+Network Ports: TCP 41330 (Encrypted Control/Data), UDP 41318 (LAN Beacon PBB1), UDP 5353 (mDNS)
 
-## 1. Architecture
-PeerBolt separates its transfer engine from UI layers:
-- Core Engine (`core/`): 9 Rust crates (`pb-proto`, `pb-crypto`, `pb-net`, `pb-storage`, `pb-transfer`, `pb-core`, `pb-ffi`, `pb-cli`, `pb-testkit`).
-- UI & OS Bridges (`app/`): Cross-platform Flutter client with native Kotlin (Android Keystore, SAF zero-copy FDs, Foreground Service, Quick Settings tile), C++/GTK (Linux `libsecret`), C++/Win32 (Windows DPAPI, native toasts), and Swift (macOS Keychain, Finder reveal).
+## Verified Local Micro-Benchmarks (Intel Core i7-13700HX, Ubuntu Linux, peerbolt bench -l 128 -s 500 -c 4)
+- BLAKE3 subtree hashing: 4.76 GB/s
+- Noise RecordSession AEAD (RingResolver): 1.73 GB/s (vs 0.73 GB/s pure-Rust DefaultResolver)
+- 128 MiB large-file transfer (4 TCP streams, loopback 127.0.0.1): 1,590 - 1,801 MB/s
+- 500 small files packed stream (PACK_BLOCK, loopback 127.0.0.1): 230.65 MB/s (14,153 files/s)
 
-## 2. Wire Protocol v1 (Frozen)
-- Pre-handshake: Fixed 64-byte `PBH1` Hello bound into Noise prologue (`HELLO_TIMEOUT = 5s`, `WHOLE_HANDSHAKE_TIMEOUT = 10s`).
-- Handshake: `Noise_XX_25519_AESGCM_BLAKE2s` or `Noise_XX_25519_ChaChaPoly_BLAKE2s`; secondary parallel streams and 120s reconnects use `Noise_NNpsk0` with a BLAKE3-derived session PSK.
-- Authentication: Commit-before-reveal SAS (dialer commits `BLAKE3_KDF("Peerbolt 2026-10-20 sas-commit", static_pub || nonce)` inside `Hello` before seeing responder nonce) or single-use `peerbolt://j?...` QR URI.
-- Dual-Lane Pipeline: Files >= 1 MiB stream in 8 MiB segments (`FILE_CHUNK`) with positional I/O; files < 1 MiB stream in packed 8 MiB target / 12 MiB cap blocks (`PACK_BLOCK`, max 4,096 members) with zero `.tar` overhead.
-- Memory Tiers: Mobile capped at 64 MiB in-flight buffer / 4 streams / 1,000,000 entries; Desktop capped at 256 MiB / 8 streams / 10,000,000 entries.
-- Compression: Adaptive Zstd automatically bypassed >= 300 MB/s, < 4 KiB, or for known pre-compressed extensions; receiver enforces `MAX_ZSTD_WINDOW_LOG = 22` (4 MiB) to stop decompression bombs.
-- Crash-Safe Resume: Versioned `PBJ1` append-only journal with fixed 57-byte CRC32C-checksummed records.
+## Factual Comparison Summary
+- vs LocalSend: PeerBolt adds multi-stream TCP, PBJ1 CRC32C crash-safe resumption, commit-before-reveal Noise_XX SAS, fail-closed 4-OS hardware keywrap, and PACK_BLOCK small-file streaming. LocalSend currently ships iOS; PeerBolt iOS app is not yet released.
+- vs Google Quick Share: PeerBolt is fully open-source (GPLv3), requires zero accounts, and supports native Linux and macOS alongside Android and Windows.
+- vs PairDrop / Snapdrop: PairDrop needs zero installation in a browser; PeerBolt requires installation but removes browser memory limits, removes public WebRTC signaling/STUN servers, and supports multi-GB crash-resumable folder transfers.
 
-## 3. Security & Privacy Guarantees
-- Zero filenames or payloads transmitted before Noise handshake and explicit `OFFER_REPLY` acceptance.
-- Fail-closed OS keywrap (`identity.key.wrapped` `PBI1`) on all 4 OSes.
-- Manual-only trust promotion with default 2 GiB auto-accept cap and executable extension denylist (`exe`, `msi`, `bat`, `cmd`, `ps1`, `vbs`, `js`, `jar`, `apk`, `app`, `dmg`, `pkg`, `sh`, `lnk`, `scr`).
-- Ephemeral clipboard staging (`clipboard_pending/`) auto-purged after 15 minutes unless explicitly saved.
-- Offline Ed25519 signed `updates.json` (`peerbolt-updates-manifest-v1\n`) verified inside `pb-ffi`.
-- Packager kill switches: `--dart-define=DISABLE_TELEMETRY=true`, `--dart-define=DISABLE_UPDATE_CHECK=true`, and Cargo `--features disable-telemetry`.
+---
+
+# SECTION 1: ARCHITECTURE (docs/ARCHITECTURE.md)
+
+# PeerBolt System Architecture
+
+PeerBolt uses a strict **engine/UI split**: all protocol parsing, cryptography, networking, storage, and transfer scheduling live in a single pure-Rust workspace (`core/`), exposed through a narrow C ABI (`pb-ffi`) to a cross-platform Flutter application (`app/`) backed by minimal OS-native bridges.
+
+---
+
+## 1. Crate Dependency Graph (`core/crates/`)
+
+```mermaid
+flowchart BT
+    proto[pb-proto]
+    crypto[pb-crypto]
+    net[pb-net]
+    storage[pb-storage]
+    transfer[pb-transfer]
+    core[pb-core]
+    ffi[pb-ffi]
+    cli[pb-cli]
+    testkit[pb-testkit]
+
+    crypto --> proto
+    net --> proto
+    net --> crypto
+    storage --> proto
+    storage --> crypto
+    transfer --> proto
+    transfer --> crypto
+    transfer --> storage
+    core --> proto
+    core --> crypto
+    core --> storage
+    core --> net
+    core --> transfer
+    ffi --> core
+    cli --> core
+    testkit --> core
+```
+
+| Crate | Core Responsibilities |
+| :--- | :--- |
+| `pb-proto` | Wire constants (`limits.rs`), 64-byte `Hello`, 128-byte `Beacon`, 20-byte `FrameHeader`, CBOR control payloads, `WireErrorCode`, and canonical wire path rules. Zero internal dependencies. |
+| `pb-crypto` | `X25519` static identities, `Noise_XX` / `Noise_NNpsk0` state machines (`snow`), commit-before-reveal SAS (6-digit + BIP-39 4-word), BLAKE3 streaming & subtree CV folding, `PBT1` trust store, QR URI codec, and Ed25519 `updates.json` signature verification (`ring`). |
+| `pb-net` | OS network interface discovery, link-class ranking (`LinkClass`), UDP `PBB1` beacon broadcast/listen, mDNS (`mdns-sd`), and staggered 50 ms Happy-Eyeballs connection racing. |
+| `pb-storage` | Capability-scoped receive directories (`cap-std`), positional zero-copy I/O, Android SAF (`content://`) & `mediastore://` FD sinks, atomic `.part` rename commits, `PBJ1` append-only resume journals, and OS-aware filename sanitization. |
+| `pb-transfer` | Dual-lane transfer pipeline (`FILE_CHUNK` segmented lane + `PACK_BLOCK` small-file lane), `DeviceMemoryTier` backpressure budgets, adaptive parallelism controller, and bounded Zstd compression. |
+| `pb-core` | Session orchestration, incoming visibility enforcement (`Everyone`, `ContactsOnly`, `Hidden`), unauthenticated/session rate limiters, 15-minute ephemeral clipboard sweeper, `PBI1` identity management, and sanitized rolling diagnostics (`peerbolt.log`). |
+| `pb-ffi` | C ABI (`libpeerbolt_ffi`) bridging Rust async runtime to Dart FFI, Android `android_setsocknetwork` binding, and Ed25519 verification entry points. |
+| `pb-cli` | Headless `peerbolt` binary (`send`, `recv`, `discover`, `inspect`, `bench`, `manifest`). |
+| `pb-testkit` | End-to-end multi-peer harnesses, fault/chaos injection, kill-loop resume recovery tests, and deterministic fuzz smoke tests. |
+
+---
+
+## 2. Transfer Pipeline, Memory Tiers & Adaptive Parallelism
+
+### 2.1 Dual-Lane Scheduling (Zero `.tar` Overhead)
+
+* **Large-File Segmented Lane (`>= 1 MiB`):** Files are split into **8 MiB** (`SEGMENT_LEN`) work units (`WorkUnit::Segment`) pulled concurrently by worker streams from a single shared work queue. Positional I/O (`pread`/`pwrite`) writes verified segments directly to their target offsets so out-of-order arrival across parallel TCP streams requires zero reassembly copies.
+* **Small-File Pack Lane (`< 1 MiB`):** Small files are streamed sequentially into **8 MiB** target (**12 MiB** hard cap, max **4,096** members) pack units (`WorkUnit::Pack`), eliminating per-file round-trip latency without creating temporary archive files on disk.
+
+### 2.2 Device Memory Tiers (`pb-transfer::scheduler::DeviceMemoryTier`)
+
+Backpressure and session bounds adapt at compile time to prevent OOM kills on mobile devices even when receiving massive directory trees from trusted peers:
+
+| Tier | Platforms | Max Receiver In-Flight Buffer | Max Data Streams | Max Offer Entries | Default Pending ACKs / Stream |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Mobile** | Android, iOS | **64 MiB** | **4** | **1,000,000** | `1` |
+| **Desktop** | Linux, Windows, macOS | **256 MiB** | **8** | **10,000,000** | `2` (`1` on 2.4 GHz / 100M) |
+
+### 2.3 Link Ranking & Dynamic Parallelism Controller
+
+Candidate interfaces and active paths are ranked by `LinkClass` (`pb-transfer/src/scheduler.rs`):
+
+| Rank | `LinkClass` | Initial Streams | Max Streams |
+| :--- | :--- | :--- | :--- |
+| 1 | `ThunderboltOrUsb4` | 4 | 8 |
+| 2 | `WiredEthernet2_5GPlus` | 3 | 6 |
+| 3 | `WiredEthernet1G` | 2 | 4 |
+| 4 | `UsbTether` (USB 3.x RNDIS/NCM) | 2 | 3 |
+| 5 | `WifiDirectOrP2p` (Wi-Fi Direct / Aware / AWDL) | 2 | 2 |
+| 6 | `Wifi5or6GHz` (5 / 6 GHz infrastructure Wi-Fi) | 2 | 3 |
+| 7 | `Wifi2_4GHzOrFastEthernet` (2.4 GHz / 100 Mbps) | 1 | 2 |
+
+Every **2 seconds**, the dynamic parallelism controller evaluates aggregate goodput:
+* **Increase (+1 stream):** Added when goodput improves by `>= 8%`, RTT does not inflate by `> 30%`, and CPU utilization stays below `85%`.
+* **Decrease (-1 stream + 10 s hold):** Dropped when goodput degrades by `> 10%` to avoid Wi-Fi airtime contention or bufferbloat.
+
+### 2.4 Adaptive Zstd Compression & Bomb Defense (`pb-transfer::compress`)
+
+* **Fast-Path Bypass:** Compression is skipped automatically when payload `< 4,096` bytes (`MIN_COMPRESS_BYTES`), link goodput `>= 300 MB/s` (`SPEED_BYPASS_COMPRESSION_BPS`), or the file extension matches `KNOWN_COMPRESSED_EXTENSIONS` (images/RAW, video/audio, archives, packages/disk images like `.apk`/`.dmg`/`.deb`, and compressed office/ebook containers like `.docx`/`.xlsx`/`.epub`).
+* **Decompression-Bomb Cap:** Receiver decoders enforce `MAX_ZSTD_WINDOW_LOG = 22` (`2^22 = 4 MiB`), matching `MAX_FRAME_PAYLOAD` so hostile frames cannot trigger 64–128 MiB window allocations or unbounded expansion.
+
+---
+
+## 3. C FFI Boundary (`pb-ffi`)
+
+`core/crates/pb-ffi/src/c_api.rs` exposes a JSON-envelope C ABI consumed by Dart's `dart:ffi` (`app/lib/bridge_generated/pb_ffi_bindings.dart`).
+
+* **Memory Ownership Rule:** Every function returning `*mut c_char` allocates a NUL-terminated UTF-8 JSON string owned by Rust. Dart MUST copy the string and immediately release it by calling `pb_ffi_free_string(ptr)`.
+* **Primary C ABI Surface:**
+  * **Lifecycle & Memory:** `pb_ffi_engine_init`, `pb_ffi_engine_dispose`, `pb_ffi_engine_local_port`, `pb_ffi_free_string`.
+  * **Discovery & Visibility:** `pb_ffi_start_discovery`, `pb_ffi_stop_discovery`, `pb_ffi_set_visibility`, `pb_ffi_scan_interfaces`.
+  * **Transfer & Session Control:** `pb_ffi_send_to_peer`, `pb_ffi_send_memory_blob`, `pb_ffi_accept_offer`, `pb_ffi_decline_offer`, `pb_ffi_confirm_sas`, `pb_ffi_cancel_session`.
+* **Event Delivery:** Rust pushes asynchronous session, peer, progress, and clipboard events to Dart without blocking Tokio worker threads.
+
+---
+
+## 4. Native Platform Bridges (`app/`)
+
+Each platform implements only the OS primitives Rust cannot access portably:
+
+| Platform | Native Source Files | Responsibilities |
+| :--- | :--- | :--- |
+| **Android (Kotlin)** | `MainActivity.kt`, `TransferPlatformPlugin.kt`, `AndroidStorageBridge.kt`, `TransferService.kt`, `ClipboardTileService.kt`, `ClipboardTileActivity.kt`, `NotificationActionReceiver.kt`, `QrScannerActivity.kt` | Android Keystore identity wrapping, Storage Access Framework (`ACTION_OPEN_DOCUMENT_TREE` pre-creating `Download/PeerBolt`) zero-copy file descriptors, Foreground Service + WakeLock lifecycle, Quick Settings clipboard tile, interactive notification actions, ZXing QR scanning, and Wi-Fi link speed hints (without storing SSID/BSSID). |
+| **Linux (C++ / GTK)** | `main.cc`, `my_application.cc`, `my_application.h` | Linux Secret Service (`libsecret`) identity keywrap, GTK window/tray lifecycle, and desktop file reveal. |
+| **Windows (C++ / Win32)** | `firewall_and_dpapi_plugin.cpp`, `windows_notifications.cpp`, `flutter_window.cpp`, `win32_window.cpp` | Windows DPAPI (`CryptProtectData` / `CryptUnprotectData`) keywrap, native Windows toast notifications, and firewall rule integration. |
+| **macOS (Swift)** | `AppDelegate.swift`, `MainFlutterWindow.swift`, `PeerBoltPlugin.swift` | macOS Keychain Services keywrap (with ad-hoc Login Keychain fallback), App Sandbox bookmark handling, and Finder reveal. |
+
+---
+
+## 5. Persistent Local State & Fail-Closed Identity
+
+All binary persistence formats carry explicit 8-byte versioned headers (`magic[4] || u16 version || reserved[2]`) for clean forward migration:
+
+| Artifact | Magic / Format | Purpose & Security Invariant |
+| :--- | :--- | :--- |
+| `identity.key.wrapped` | `PBI1` v1 (OS-wrapped) | Device X25519 private key wrapped by OS secure storage. **Release builds fail closed** (`require_wrapped_identity = true`) and display a recovery UI rather than silently writing plaintext keys. |
+| `trust.bin` | `PBT1` v1 | Paired peer public keys, trust levels (`Unknown`, `Verified`, `Trusted`, `Blocked`), and per-peer `AutoAcceptPolicy`. |
+| `.peerbolt.journal` | `PBJ1` v1 (+ 57 B CRC32C records) | Crash-safe resume state (stored in app-private storage on Android SAF builds, or in the destination folder on desktop). |
+| `clipboard_pending/` | Ephemeral directory | Incoming clipboard text/images/files isolated from Downloads/Gallery with a background **15-minute TTL sweeper** (`pb-core/src/engine.rs`) unless explicitly saved via **Save to Downloads**. |
+| `peerbolt.log` | Rolling text (`2.5 MB × 2 = 5 MB` cap) | Sanitized diagnostics ring (`DIAGNOSTICS_CAPACITY = 5,000` in-memory entries); usernames, home paths, and IPv4 addresses are redacted by default. |
+
+---
+
+# SECTION 2: WIRE PROTOCOL V1 (docs/PROTOCOL.md)
+
+# PeerBolt Wire Protocol v1 Specification (Frozen)
+
+This document is the human-readable normative reference for PeerBolt Wire Protocol **v1** (`PROTO_VERSION = 1`). The machine-readable companion schema lives in [`docs/protocol.json`](protocol.json) and is verified continuously against `core/crates/pb-proto` by `cargo test -p pb-proto --test protocol_json_sync`.
+
+All multi-byte integer fields on the wire are encoded in **big-endian** (network byte order) unless stated otherwise. Structured control payloads use canonical **CBOR** (`ciborium`).
+
+---
+
+## 1. Ports, Transport & Architectural Layering
+
+| Channel | Protocol / Port | Purpose |
+| :--- | :--- | :--- |
+| **Control & Data Lanes** | TCP `41330` (`DEFAULT_TCP_PORT`) | Pre-handshake `Hello`, Noise handshake, encrypted framing, parallel data streams |
+| **UDP Discovery Beacon** | UDP `41318` (`BEACON_UDP_PORT`) | Fixed 128-byte unauthenticated LAN presence hint (`PBB1`) |
+| **mDNS Service Discovery** | UDP `5353` (`MDNS_UDP_PORT`) | `_peerbolt._tcp.local.` zero-config peer discovery |
+
+```mermaid
+flowchart TB
+    L4["Layer 4: Session & Transfer State Machine (OFFER, MANIFEST, VERIFY, SESSION_END)"]
+    L3["Layer 3: 20-Byte Encrypted Frame Header + CBOR / Raw Payload (<= 4 MiB)"]
+    L2["Layer 2: Noise Transport Record Layer (<= 65,535 B ciphertext / 65,519 B plaintext + 16 B AEAD tag)"]
+    L1["Layer 1: 64-Byte Pre-Handshake Hello (PBH1) + Noise_XX / Noise_NNpsk0 Handshake"]
+    L0["Layer 0: TCP (Port 41330) + Candidate Path Racing (50 ms staggered)"]
+    L4 --> L3 --> L2 --> L1 --> L0
+```
+
+Zero filenames, clipboard payloads, or file bytes are ever transmitted prior to completing Layer 1 transport key establishment.
+
+---
+
+## 2. Normative Protocol Limits (`pb-proto::limits`)
+
+Every limit below is enforced prior to memory allocation or disk I/O to prevent DoS and resource-exhaustion attacks.
+
+| Constant | Value | Enforcement Scope |
+| :--- | :--- | :--- |
+| `PROTO_VERSION` | `1` | Wire protocol major version |
+| `HELLO_LEN` | `64` bytes | Fixed pre-handshake `PBH1` packet length |
+| `MAX_BEACON_LEN` | `128` bytes | Fixed UDP `PBB1` discovery beacon length |
+| `MAX_BEACON_NAME_LEN` | `48` bytes | Maximum UTF-8 display name length inside a UDP beacon |
+| `MAX_HANDSHAKE_MSG_LEN` | `2,048` bytes | Maximum Noise handshake message size (`pb-crypto`) |
+| `MAX_RECORD_CIPHERTEXT` | `65,535` bytes | Maximum Noise transport record ciphertext length |
+| `AEAD_TAG_LEN` | `16` bytes | AEAD authentication tag length |
+| `MAX_RECORD_PLAINTEXT` | `65,519` bytes | Maximum Noise transport record plaintext length |
+| `FRAME_HEADER_LEN` | `20` bytes | Fixed encrypted frame header length |
+| `MAX_FRAME_PAYLOAD` | `4,194,304` bytes (4 MiB) | Hard upper bound on any single frame payload |
+| `SEGMENT_LEN` | `8,388,608` bytes (8 MiB) | Segment granularity for large files (`>= 1 MiB`) |
+| `PACK_THRESHOLD_LEN` | `1,048,576` bytes (1 MiB) | Files strictly smaller than 1 MiB use the small-file pack lane |
+| `PACK_TARGET_LEN` | `8,388,608` bytes (8 MiB) | Target aggregated pack block size |
+| `PACK_HARD_CAP_LEN` | `12,582,912` bytes (12 MiB) | Hard upper ceiling for a single pack |
+| `MAX_PACK_MEMBERS` | `4,096` entries | Maximum files per pack |
+| `MAX_MANIFEST_PAGE_ENTRIES` | `4,096` entries | Maximum manifest entries per `MANIFEST_PAGE` |
+| `MAX_CONTROL_PAYLOAD` | `1,048,576` bytes (1 MiB) | Maximum decoded CBOR control payload size |
+| `MAX_PATH_BYTES` | `4,096` bytes | Maximum normalized UTF-8 wire path length |
+| `MAX_COMPONENT_BYTES` | `255` bytes | Maximum single path component length |
+| `MAX_PATH_DEPTH` | `128` levels | Maximum nested directory depth |
+| `MAX_DATA_CONNECTIONS` | `16` streams | Protocol wire ceiling on parallel data connections |
+| `MAX_MANIFEST_AHEAD_PAGES` | `4` pages | Maximum manifest pages sent ahead of data |
+| `MAX_MANIFEST_WINDOW_PAGES` | `8` pages | Sliding window of unacknowledged manifest pages |
+| `RECONNECT_WINDOW_SECS` | `120` seconds | Session rejoin window after transient link loss |
+
+---
+
+## 3. Layer 1 — Pre-Handshake (`Hello`) & Noise Handshake
+
+### 3.1 Fixed 64-Byte `Hello` Packet (`PBH1`)
+
+Immediately upon TCP connect, both peers exchange a fixed **64-byte** `Hello` packet (dialer first; enforced by `HELLO_TIMEOUT = 5 s` and `WHOLE_HANDSHAKE_TIMEOUT = 10 s`). Both raw 64-byte `Hello` packets are bound into the Noise prologue to prevent downgrade tampering.
+
+| Byte Offset | Size | Field | Description |
+| :--- | :--- | :--- | :--- |
+| `0..4` | 4 B | `magic` | ASCII `PBH1` (`0x50 0x42 0x48 0x31`) |
+| `4..6` | 2 B | `proto_min` | Minimum supported protocol version (`u16`, inclusive; MUST satisfy `proto_min <= proto_max`) |
+| `6..8` | 2 B | `proto_max` | Maximum supported protocol version (`u16`, inclusive) |
+| `8` | 1 B | `role` | `TransportRole`: `0` = `Dialer` (Noise initiator), `1` = `Listener` (Noise responder) |
+| `9` | 1 B | `cipher_caps` | Bitmask: bit 0 (`0x01`) = `CIPHER_AES_GCM_HW`, bit 1 (`0x02`) = `CIPHER_CHACHA20_POLY1305` |
+| `10..12` | 2 B | `feature_bits` | Capability bitmask (see table below) |
+| `12` | 1 B | `intent` | `HelloIntent`: `0` = `Normal`, `1` = `QrPair`, `2` = `JoinData`, `3` = `RejoinControl` |
+| `13..16` | 3 B | `reserved` | MUST be `[0x00, 0x00, 0x00]`; any non-zero byte fails decoding (`ReservedNonZero`) |
+| `16..48` | 32 B | `sas_commit` | Dialer SAS commitment on first contact; MUST be all-zero for `Listener` |
+| `48..64` | 16 B | `hint` | Intent `1` (`QrPair`): QR nonce hash prefix; Intents `2`/`3`: `session_id`; otherwise all-zero |
+
+**`feature_bits` (`u16`) Registry:**
+
+| Bit | Constant | Purpose |
+| :--- | :--- | :--- |
+| `1 << 0` | `FEATURE_ZSTD` | Adaptive Zstandard compression supported |
+| `1 << 1` | `FEATURE_MULTIPATH` | Parallel multipath data connections supported |
+| `1 << 2` | `FEATURE_AWARE_BRIDGE` | Wi-Fi Aware bridge supported |
+| `1 << 3` | `FEATURE_PROBE_ONLY` | Lightweight peer reachability probe (Msg1/Msg2 only, no transfer) |
+| `1 << 4` | `FEATURE_PAIR_ONLY` | Zero-file mutual SAS pairing session (promotes both peers to `Trusted`) |
+| `1 << 5` | `FEATURE_LINK_TEST` | Memory-only authenticated link speed test via `0xE1`/`0xE2` extension frames |
+
+### 3.2 Cipher Negotiation & Noise Patterns
+
+* **Cipher Suites:**
+  * `Aes256Gcm` -> `Noise_XX_25519_AESGCM_BLAKE2s` (selected when both peers advertise hardware AES-GCM via `CIPHER_AES_GCM_HW`).
+  * `ChaCha20Poly1305` -> `Noise_XX_25519_ChaChaPoly_BLAKE2s` (fallback/ARM-friendly constant-time suite).
+* **Primary Control Connection (`Normal` / `QrPair`):** Mutual authentication via `Noise_XX` (3 handshake messages, `<= 2,048` bytes each). Handshake encrypted payloads carry CBOR peer metadata and 16-byte random SAS nonces.
+* **Secondary Data & Rejoin Connections (`JoinData` / `RejoinControl`):** Fast 1-RTT authentication via `Noise_NNpsk0` using a per-session PSK derived from the control connection's Noise handshake hash `h`.
+
+### 3.3 Domain-Separated BLAKE3 KDF Contexts & Commit-Before-Reveal SAS
+
+All secondary keys and authentication strings are derived via `blake3::derive_key` with fixed domain-separation context strings (`pb-crypto/src/kdf.rs`):
+
+| Constant | Exact Context String / Domain | Purpose |
+| :--- | :--- | :--- |
+| `CTX_DATA_CONN_PSK` | `"Peerbolt 2026-10-20 data-conn-psk"` | Derives per-session PSK for `JoinData` / `RejoinControl` `Noise_NNpsk0` streams |
+| `CTX_SAS` | `"Peerbolt 2026-10-20 sas"` | Derives 6-digit numeric PIN and 4-word BIP-39 SAS from Noise hash `h` + both 16-byte nonces |
+| `CTX_SAS_COMMIT` | `"Peerbolt 2026-10-20 sas-commit"` | Dialer commits to its static public key + 16-byte initiator nonce inside `Hello.sas_commit` before seeing responder's nonce |
+| `CTX_PAIR` | `"Peerbolt 2026-10-20 pair"` | Derives pairing confirmation material from `h` |
+| `CTX_SAFETY` | `"Peerbolt 2026-10-20 safety"` | Derives canonical safety/fingerprint code from sorted static public keys |
+| `TRUSTED_DISCOVERY_DOMAIN` | `b"peerbolt-trust-v1"` | Rotating 16-byte discovery token: `trunc16(BLAKE3("peerbolt-trust-v1" || static_pub || epoch_be))` |
+
+**Why Commit-Before-Reveal SAS Matters:** Because the dialer commits `BLAKE3_KDF(CTX_SAS_COMMIT, static_pub || initiator_nonce)` inside `Hello` before receiving the responder's nonce in Message 2, an active MitM cannot grind nonces to force a matching 6-digit PIN or 4-word BIP-39 code. The listener verifies the commitment upon receiving Message 3 and immediately aborts with `E_AUTH` on mismatch.
+
+---
+
+## 4. Layer 2 & Layer 3 — Record Layer & 20-Byte Frame Header
+
+### 4.1 Noise Transport Record Layer
+
+Encrypted transport frames are segmented across length-prefixed Noise transport records capped at **65,535 bytes** ciphertext (**65,519 bytes** plaintext + **16-byte** AEAD tag). Any record exceeding `MAX_RECORD_CIPHERTEXT` or failing AEAD authentication immediately terminates the connection.
+
+### 4.2 20-Byte Big-Endian Frame Header
+
+Every Layer 3 message begins with a fixed 20-byte header (`pb-proto/src/frame.rs`):
+
+| Byte Offset | Size | Field | Description |
+| :--- | :--- | :--- | :--- |
+| `0` | 1 B | `type` | `FrameType` wire byte code (see Section 4.3) |
+| `1` | 1 B | `flags` | `FrameFlags` bitmask: bit 0 (`0x01`) = `ZSTD`, bit 1 (`0x02`) = `LAST`, bit 2 (`0x04`) = `NEEDS_ACK`. Unknown bits rejected. |
+| `2..4` | 2 B | `reserved` | MUST be `0x0000`; any non-zero value returns `ReservedNonZero` |
+| `4..8` | 4 B | `unit_id` | `u32` (`file_id`, `pack_id`, page number, or `0`) |
+| `8..16` | 8 B | `offset` | `u64` (byte offset within file/pack, sequence number, nonce, or total count) |
+| `16..20` | 4 B | `len` | `u32` payload length in bytes (`<= 4,194,304` / 4 MiB) |
+
+### 4.3 Normative Frame Registry
+
+| Code | Name | Direction | `unit_id` | `offset` | Payload |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `0x01` | `OFFER` | S -> R | `0` | `0` | CBOR Offer (summary totals, sender capabilities, transfer kind) |
+| `0x02` | `OFFER_REPLY` | R -> S | `0` | `0` | CBOR OfferReply (accept/decline, collision policy, `OfferLimits`) |
+| `0x03` | `MANIFEST_PAGE` | S -> R | Page number | First entry ID | CBOR entries & pack descriptors (optional `ZSTD`) |
+| `0x04` | `MANIFEST_ACK` | R -> S | Page number | `0` | CBOR per-entry dispositions (transfer / skip / resume offsets) |
+| `0x05` | `MANIFEST_END` | S -> R | Total pages | Total entries | CBOR final manifest totals |
+| `0x10` | `FILE_CHUNK` | S -> R | `file_id` | Byte offset in file | Raw bytes for segmented files (`>= 1 MiB`; optional `ZSTD`) |
+| `0x11` | `PACK_BLOCK` | S -> R | `pack_id` | Byte offset in pack | Raw bytes for small-file packs (`< 1 MiB`; optional `ZSTD`) |
+| `0x12` | `SEGMENT_END` | S -> R | `file_id` | Segment start offset | 32-byte BLAKE3 segment chaining value (CV) |
+| `0x13` | `PACK_END` | S -> R | `pack_id` | Pack length | 32-byte BLAKE3 pack hash |
+| `0x14` | `FILE_END` | S -> R | `file_id` | File size | 32-byte BLAKE3 root hash |
+| `0x15` | `UNIT_COMMIT` | R -> S | `0` | Commit sequence | CBOR list of durable committed segments/packs/files |
+| `0x16` | `SEGMENT_NACK` | R -> S | `file_id` | Segment start offset | 1-byte failure reason (triggers segment retry) |
+| `0x17` | `FILE_VERIFIED` | R -> S | `file_id` | `0` | 1-byte status (`OK`, `HASH_MISMATCH`, `IO_ERROR`, `REJECTED`, `EXISTS`) |
+| `0x20` | `CONTROL` | Both | `0` | Sequence | CBOR `Pause`, `Resume`, `Cancel`, `LinkHint` |
+| `0x21` | `PING` | Both | `0` | Nonce | 8-byte timestamp |
+| `0x22` | `PONG` | Both | `0` | Nonce | Timestamp echo + receiver telemetry/stats |
+| `0x23` | `ERROR` | Both | Unit or `0` | `0` | CBOR `{ code, detail }` |
+| `0x30` | `SESSION_END` | Both | `0` | `0` | CBOR terminal summary totals (files, bytes, failures) |
+| `0xE0..=0xEF` | `Extension(u8)` | Both | Extension-defined | Extension-defined | Forward-compatible ignorable extension frames (e.g., `0xE1`/`0xE2` link speed test) |
+
+### 4.4 Golden Worked Vector (Appendix D.3)
+
+A `FILE_CHUNK` header for `file_id = 42`, `offset = 8 MiB` (`8,388,608`), `length = 4 MiB` (`4,194,304`), `flags = 0x00`:
+
+```text
+Hex:      10 00 0000 0000002A 0000000000800000 00400000
+Compact:  100000000000002A000000000080000000400000
+```
+
+Verify locally with `peerbolt inspect 100000000000002A000000000080000000400000` (see [`docs/CLI.md`](CLI.md)).
+
+### 4.5 Wire Error Codes (`WireErrorCode`)
+
+Unrecognized future codes decode into `WireErrorCode::Unknown(u8)` so additive minor-version codes never break deserialization.
+
+| Byte | Identifier | Retryable | Meaning |
+| :--- | :--- | :--- | :--- |
+| `0x01` | `E_PROTOCOL` | No | Malformed or illegal frame |
+| `0x02` | `E_VERSION` | No | No overlapping protocol version |
+| `0x03` | `E_AUTH` | No | Noise handshake, QR token, or SAS commitment failure |
+| `0x04` | `E_REJECTED` | No | Receiver declined transfer offer |
+| `0x05` | `E_BUSY` | **Yes** | Peer is currently busy in another active session |
+| `0x06` | `E_NO_SPACE` | No | Insufficient destination free space |
+| `0x07` | `E_PATH_INVALID` | No | Entry violates strict wire path safety rules |
+| `0x08` | `E_LIMIT` | No | Protocol limit exceeded (depth, count, entry cap, frame/decompression size) |
+| `0x09` | `E_HASH_MISMATCH` | **Yes** | Integrity mismatch (segment CV, pack hash, or file root hash; up to 3 retries) |
+| `0x0A` | `E_IO` | No | Local disk or storage I/O error |
+| `0x0B` | `E_CANCELLED` | No | Transfer cancelled by user or peer |
+| `0x0C` | `E_TIMEOUT` | **Yes** | Liveness failure (keepalive or ping timeout) |
+| `0x0D` | `E_SOURCE_CHANGED` | No | Source file size or modification timestamp changed during read |
+| `0x0E` | `E_UNSUPPORTED` | No | Target filesystem or feature cannot represent entry |
+| `other` | `E_UNKNOWN` | No | Forward-compatible unknown error byte preserved for logging/UI |
+
+---
+
+## 5. Layer 4 — Session Lifecycle & Side States
+
+```mermaid
+stateDiagram-v2
+    [*] --> Discover: UDP PBB1 / mDNS / QR / IP
+    Discover --> Connect: Staggered 50ms path race + PBH1 Hello
+    Connect --> Handshake: Noise_XX + SAS/QR + Trust Check
+    Handshake --> Offer: 0x01 OFFER / 0x02 OFFER_REPLY
+    Offer --> Manifest: 0x03 MANIFEST_PAGE / 0x04 MANIFEST_ACK
+    Manifest --> Stream: JoinData (NNpsk0) + FILE_CHUNK / PACK_BLOCK
+    Stream --> Verify: 0x14 FILE_END + BLAKE3 fold + fsync + rename
+    Verify --> Finish: 0x30 SESSION_END + Journal Cleanup
+    Finish --> [*]
+    Stream --> Paused: User / Thermal Pause
+    Paused --> Stream: Control Resume
+    Stream --> Reconnecting: Link Loss (120s window)
+    Reconnecting --> Stream: RejoinControl (NNpsk0) + Journal Resume
+```
+
+1. **Discover:** mDNS (`_peerbolt._tcp.local.`), UDP `PBB1` beacons, cached trusted addresses, QR URI, or typed `IP:PORT`.
+2. **Connect:** Staggered connection race (50 ms steps) across ranked candidate addresses; first path to complete the 64-byte `Hello` wins.
+3. **Handshake:** `Noise_XX` + commit-before-reveal SAS (or single-use QR pairing) + trust store lookup & key-change detection.
+4. **Offer:** `OFFER` / `OFFER_REPLY` negotiated **before** any manifest pages are sent—declining an offer never leaks filenames or directory structure.
+5. **Manifest:** Paged `MANIFEST_PAGE` / `MANIFEST_ACK` (window of 8 pages, up to 4 ahead; max 4,096 entries or 1 MiB per page). Every path is validated before disk I/O.
+6. **Stream:** Parallel `JoinData` (`Noise_NNpsk0`) workers pull atomic units from a shared queue (`FILE_CHUNK` for files `>= 1 MiB` in 8 MiB segments; `PACK_BLOCK` for small files `< 1 MiB`—zero `.tar` overhead). `SEGMENT_END` carries 32-byte BLAKE3 chaining values; receiver replies with `UNIT_COMMIT` once durable.
+7. **Verify:** On `FILE_END`, receiver folds verified 8 MiB segment chaining values into the BLAKE3 root hash (holding back the final segment for streaming root folding), `fsync`s, atomically renames the `.part` file, and sends `FILE_VERIFIED`.
+8. **Finish:** `SESSION_END` exchanges final totals and cleans up the sidecar journal.
+
+**Side States:**
+* **Paused:** Triggered by user pause or thermal throttling; scheduler halts new unit dispatch while allowing in-flight units to settle cleanly.
+* **Reconnecting:** On link drop, PeerBolt enters a **120-second** reconnect window—rediscovering by Peer ID, racing candidate paths, rejoining via `RejoinControl` (`Noise_NNpsk0`), and resuming from the durable `PBJ1` journal without re-prompting the user.
+
+---
+
+## 6. Auxiliary Wire & On-Disk Formats
+
+### 6.1 UDP Discovery Beacon (`PBB1`, Fixed 128 Bytes, UDP `41318`)
+
+| Byte Offset | Size | Field | Description |
+| :--- | :--- | :--- | :--- |
+| `0..4` | 4 B | `magic` | ASCII `PBB1` (`0x50 0x42 0x42 0x31`) |
+| `4` | 1 B | `version` | Beacon schema version (`1`) |
+| `5` | 1 B | `flags` | Bit 0 (`0x01`) = `LISTENING`, bit 1 (`0x02`) = `BUSY`, bit 2 (`0x04`) = `CONTACTS_ONLY` |
+| `6..8` | 2 B | `tcp_port` | Listener TCP port (`u16`) |
+| `8..24` | 16 B | `token` | Rotating ephemeral discovery token (derived per 10-minute epoch for trusted peers) |
+| `24..32` | 8 B | `epoch` | Discovery epoch counter (`u64`, 10-minute intervals) |
+| `32` | 1 B | `name_len` | Display name byte length (`<= 48`; MUST be `0` when `CONTACTS_ONLY` flag is set) |
+| `33..33+name_len` | `0..48` B | `display_name` | UTF-8 device display name (omitted in `CONTACTS_ONLY` mode) |
+| `33+name_len..128` | Pad | `padding` | Zero-padded to exact 128 bytes |
+
+### 6.2 QR Pairing URI (`peerbolt://j?...`)
+
+Generated by `pb-crypto::qr` for single-use out-of-band pairing and direct connection bootstrapping:
+
+```text
+peerbolt://j?v=<ver>&ssid=<ssid>&psk=<wifi_psk>&sec=<sec>&ip=<ip>&p=<port>&k=<static_pubkey>&n=<nonce>&exp=<unix_exp>
+```
+
+* `k` binds the responder's static X25519 public key directly (eliminating manual SAS comparison).
+* `n` is a single-use pairing nonce whose hash prefix is placed in `Hello.hint` with `HelloIntent::QrPair`.
+* `exp` enforces a strict short-lived expiration timestamp.
+
+### 6.3 Sidecar Resume Journal (`.peerbolt.journal`, `PBJ1`)
+
+Append-only binary log written by `pb-storage::journal` for crash-safe resumption across app restarts or link drops:
+
+* **8-Byte Versioned Header (`PBJ1`):** `magic[4]` (`"PBJ1"`) `||` `version[2]` (`u16 = 1`) `||` `reserved[2]` (`[0, 0]`). (Reader retains backward compatibility for legacy headerless v0 journals.)
+* **Fixed 57-Byte Records:**
+
+| Byte Offset | Size | Field | Description |
+| :--- | :--- | :--- | :--- |
+| `0` | 1 B | `record_type` | `1` = `SegDone`, `2` = `FileDone`, `3` = `PackDone`, `4` = `FileAbort` |
+| `1..17` | 16 B | `key` | Persistent content key: `trunc16(BLAKE3(sender_peer_id || normalized_wire_path || size || mtime_ns))` |
+| `17..21` | 4 B | `seg_index` | 0-indexed segment number (`u32`, `0` for file/pack records) |
+| `21..53` | 32 B | `hash` | 32-byte BLAKE3 chaining value (`SegDone`), file root (`FileDone`), or pack hash (`PackDone`) |
+| `53..57` | 4 B | `crc32c` | Hardware-accelerated CRC32C checksum (`u32`) over bytes `0..53` |
+
+Partially written trailing records from sudden power loss fail CRC32C and are cleanly truncated on replay without invalidating earlier durable segments.
+
+---
+
+## 7. Strict Wire Path Safety Rules
+
+Every path received in `MANIFEST_PAGE` is validated before touching the OS filesystem (`pb-proto` + `pb-storage::sanitize`):
+
+* Valid UTF-8, forward-slash (`/`) separated relative paths only; leading `/` or Windows drive letters (`C:`) are rejected with `E_PATH_INVALID`.
+* Zero `.` or `..` traversal components, zero NUL bytes, and zero ASCII control characters.
+* Hard bounds: total path `<= 4,096` bytes, each component `<= 255` bytes, nesting depth `<= 128`.
+* Cross-platform filename hygiene: Windows reserved device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1..9`, `LPT1..9`), trailing dots/spaces, and forbidden characters are neutralized or rejected cleanly; symlinks and directory escapes outside the destination root are blocked via capability-scoped directory handles (`cap-std`).
+
+---
+
+# SECTION 3: CLI REFERENCE (docs/CLI.md)
+
+# PeerBolt CLI Reference (`peerbolt`)
+
+The `peerbolt` headless command-line tool (`core/crates/pb-cli`) exposes the same Rust transfer engine, cryptographic handshake, wire parser, and benchmarking harness used by the desktop and mobile applications. It is suited for server/headless Linux hosts, automated LAN throughput testing, wire-packet inspection, and offline release-manifest signing.
+
+---
+
+## Global Usage
+
+```text
+Usage: peerbolt <COMMAND>
+
+Commands:
+  send      Send files to a target device (IP:PORT or peerbolt:// QR URI)
+  recv      Receive files from a sender
+  discover  Scan local interfaces and discover nearby peers
+  inspect   Inspect raw hex packets (Hello, Beacon, FrameHeader)
+  bench     Run automated performance benchmarks (micro, large file, small file pack)
+  manifest  Offline Ed25519 keygen, signing, and verification for updates.json manifests
+  help      Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help     Print help
+  -V, --version  Print version
+```
+
+---
+
+## Subcommands
+
+### `peerbolt discover`
+
+Scans active local network interfaces and listens for both mDNS (`_peerbolt._tcp.local.`, UDP `5353`) and PeerBolt UDP discovery beacons (`PBB1`, UDP `41318`).
+
+```text
+Usage: peerbolt discover [OPTIONS]
+
+Options:
+  -w, --wait-secs <WAIT_SECS>  Time in seconds to listen for mDNS and UDP beacons [default: 5]
+  -h, --help                   Print help
+```
+
+**Example:**
+
+```bash
+peerbolt discover --wait-secs 10
+```
+
+---
+
+### `peerbolt recv`
+
+Starts a PeerBolt receiver listening for incoming encrypted sessions over TCP (default port `41330`), optionally printing a single-use `peerbolt://j?...` QR pairing URI for out-of-band authentication.
+
+```text
+Usage: peerbolt recv [OPTIONS]
+
+Options:
+  -p, --port <PORT>  TCP port to listen on [default: 41330]
+  -d, --dest <DEST>  Destination directory for received files (defaults to current directory)
+  -y, --yes          Automatically accept SAS pairing and incoming transfer offer
+  -q, --qr           Print a pairing peerbolt:// QR URI
+  -h, --help         Print help
+```
+
+**Examples:**
+
+```bash
+# Interactive receive with SAS verification prompt into ~/Downloads/PeerBolt
+peerbolt recv -d ~/Downloads/PeerBolt
+
+# Print a single-use peerbolt:// QR URI on a custom port
+peerbolt recv -p 41330 -d /srv/incoming --qr
+
+# Non-interactive receive for controlled lab/CI testing only
+peerbolt recv -d /tmp/pb-recv -y
+```
+
+> **Security Warning:** Only use `-y` / `--yes` on isolated test networks or when bootstrapping via a trusted QR URI. On shared or untrusted Wi-Fi networks, omit `-y` so you can verify the Short Authentication String (SAS) out of band before accepting files.
+
+---
+
+### `peerbolt send`
+
+Sends one or more files or directory trees to a receiver identified by `<IP>:<PORT>` or a `peerbolt://j?...` pairing URI. Uses adaptive multi-stream TCP transfer, BLAKE3 integrity verification, and optional adaptive Zstd compression automatically.
+
+```text
+Usage: peerbolt send [OPTIONS] --target <TARGET> <PATHS>...
+
+Arguments:
+  <PATHS>...  Paths to send (files and/or directories)
+
+Options:
+  -t, --target <TARGET>  Target address (e.g., 192.168.1.50:41330 or peerbolt://...)
+  -y, --yes              Automatically confirm SAS code without interactive prompt
+  -h, --help             Print help
+```
+
+**Examples:**
+
+```bash
+# Send a single archive and a directory to a LAN peer
+peerbolt send --target 192.168.1.50:41330 ./backup.tar.zst ./photos/
+
+# Send using a receiver-generated QR URI
+peerbolt send --target "peerbolt://j?v=1&..." ./release-artifacts/
+```
+
+---
+
+### `peerbolt inspect`
+
+Decodes a raw hex-encoded PeerBolt wire packet (`Hello` `PBH1`, UDP `Beacon` `PBB1`, or 20-byte `FrameHeader`) into human-readable fields for protocol debugging and conformance checks.
+
+```text
+Usage: peerbolt inspect <HEX>
+
+Arguments:
+  <HEX>  Hex-encoded packet string
+```
+
+**Example (validating the Appendix D.3 golden `FILE_CHUNK` frame header from `docs/protocol.json`):**
+
+```bash
+peerbolt inspect 100000000000002A000000000080000000400000
+```
+
+Expected fields: `type = 0x10 (FILE_CHUNK)`, `flags = 0x00`, `reserved = 0x0000`, `unit_id = 42`, `offset = 8388608` (8 MiB), `length = 4194304` (4 MiB).
+
+---
+
+### `peerbolt bench`
+
+Runs an automated local loopback benchmark suite covering micro/crypto overhead, large-file segmented streaming (`FILE_CHUNK`), and small-file packed streaming (`PACK_BLOCK`).
+
+```text
+Usage: peerbolt bench [OPTIONS]
+
+Options:
+  -l, --large-mb <LARGE_MB>        Size of large file in MiB [default: 128]
+  -s, --small-count <SMALL_COUNT>  Number of small files for pack lane [default: 500]
+  -c, --connections <CONNECTIONS>  Number of parallel data connections [default: 4]
+  -h, --help                       Print help
+```
+
+**Examples:**
+
+```bash
+# Default loopback suite (128 MiB large file, 500 small files, 4 data connections)
+peerbolt bench
+
+# Heavy throughput test (512 MiB large file, 2,000 small files, 8 connections)
+peerbolt bench -l 512 -s 2000 -c 8
+```
+
+---
+
+### `peerbolt manifest`
+
+Offline Ed25519 key generation, signing, and verification utility for PeerBolt's static `updates.json` release manifest. Signatures are domain-separated with the ASCII prefix `peerbolt-updates-manifest-v1\n` (implemented in `pb-crypto::manifest_sig`).
+
+#### `peerbolt manifest keygen`
+
+Generates a new 32-byte (64-char hex) Ed25519 seed and its corresponding 32-byte (64-char hex) public key. Store the seed strictly offline (never commit it to Git or CI logs).
+
+```bash
+peerbolt manifest keygen
+```
+
+#### `peerbolt manifest sign`
+
+Wraps a raw JSON release payload into a signed `updates.json` envelope containing the payload and Ed25519 signature.
+
+```text
+Usage: peerbolt manifest sign --seed-file <SEED_FILE> --input <INPUT> --output <OUTPUT>
+
+Options:
+      --seed-file <SEED_FILE>  Path to a file containing the 64-char hex Ed25519 seed
+  -i, --input <INPUT>          Input JSON payload file
+  -o, --output <OUTPUT>        Output signed updates.json path
+```
+
+**Example:**
+
+```bash
+peerbolt manifest sign \
+  --seed-file ~/.secrets/peerbolt-manifest.seed \
+  --input ./updates-payload.json \
+  --output ./updates.json
+```
+
+#### `peerbolt manifest verify`
+
+Verifies a signed `updates.json` envelope offline against the 64-char lowercase hex Ed25519 public key embedded into production builds via `--dart-define=UPDATES_MANIFEST_PUBKEY_HEX=<64-hex>`.
+
+```text
+Usage: peerbolt manifest verify --pubkey <PUBKEY> --input <INPUT>
+
+Options:
+      --pubkey <PUBKEY>  64-char lowercase hex Ed25519 public key
+  -i, --input <INPUT>    Path to the signed updates.json file
+```
+
+**Example:**
+
+```bash
+peerbolt manifest verify \
+  --pubkey "<64-char-lowercase-hex-pubkey>" \
+  --input ./updates.json
+```
+
+---
+
+# SECTION 4: SECURITY MODEL (docs/SECURITY_MODEL.md)
+
+# PeerBolt Security Architecture & Threat Model
+
+This document details PeerBolt's threat model, cryptographic guarantees, rate-limiting and storage defenses, trust state machine, update-manifest verification, and explicit residual risks. For vulnerability reporting instructions, see [`SECURITY.md`](../SECURITY.md).
+
+---
+
+## 1. Assets Protected
+
+1. **File, Folder & Clipboard Confidentiality and Integrity:** All payload bytes and metadata (including filenames, directory trees, and clipboard text/images) transferred across untrusted or hostile LANs (public Wi-Fi, shared campus/office networks).
+2. **Long-Term Device Identity Keys (`identity.key.wrapped`):** X25519 static private keys authenticating peers across sessions.
+3. **Local Filesystem Integrity:** Protection against directory traversal, symlink escapes, overwriting files outside the user-chosen receive folder, and silent execution of untrusted binaries.
+4. **Device Availability (Memory, Disk & CPU):** Resistance to unauthenticated connection floods, oversized frames, decompression bombs, and billion-entry manifest OOM attacks.
+5. **Update Supply Chain:** Protection against compromised CDNs, rogue mirrors, or DNS hijacking when checking for newer releases.
+
+---
+
+## 2. Adversary Model & Mitigations
+
+| Threat | Adversary Capability | Mitigation in PeerBolt | Enforcing Crate / Module |
+| :--- | :--- | :--- | :--- |
+| **Passive LAN Eavesdropping** | Sniffs Wi-Fi/Ethernet traffic on shared network | Mandatory `Noise_XX` / `Noise_NNpsk0` E2E encryption (`X25519` + `AES-256-GCM` or `ChaCha20-Poly1305`) before any `OFFER`, filename, or payload byte is sent. | `pb-crypto::noise` |
+| **Active LAN MitM on First Contact** | Intercepts & rewrites TCP packets during initial pairing | Both 64-byte `Hello` packets are bound into the Noise prologue; **commit-before-reveal SAS** binds dialer's static key + 16-byte nonce in `Hello.sas_commit` before responder reveals its nonce (preventing nonce grinding); QR pairing pins responder's static key out of band. | `pb-proto::hello`, `pb-crypto::sas`, `pb-crypto::qr` |
+| **Metadata Leak on Declined Transfer** | Unwanted peer sends an offer hoping to push or probe | `OFFER` carries only high-level summary counts; `MANIFEST_PAGE` (filenames/paths) is never exchanged until the receiver explicitly accepts via `OFFER_REPLY`. | `pb-core::session` |
+| **Silent Trust Escalation / Rogue Auto-Accept** | Previously accepted one-off peer attempts silent background drop | One-off acceptance never promotes a peer to `Trusted`. Only explicit SAS/QR pairing promotes trust, and `Trusted` peers remain bound by per-device `AutoAcceptPolicy` (default **2 GiB** cap + `NORMATIVE_DENIED_EXTENSIONS`). | `pb-crypto::trust`, `pb-core::engine` |
+| **Path Traversal & Symlink Escape** | Malicious sender sends `../../.bashrc`, absolute paths, NULs, or Windows device names | Strict UTF-8 wire path validation (`<= 4,096 B`, component `<= 255 B`, depth `<= 128`, zero `..`/drive letters/control chars) paired with capability-scoped directory handles (`cap-std`) and atomic `.part` renames. | `pb-proto`, `pb-storage::sanitize`, `pb-storage::scoped` |
+| **Decompression Bomb** | Sends tiny Zstd frame expanding to gigabytes or allocating 128 MiB decoder window | Decoder caps Zstd window to `MAX_ZSTD_WINDOW_LOG = 22` (4 MiB) and strictly bounds decompressed output against `MAX_FRAME_PAYLOAD` (4 MiB), aborting with `E_LIMIT`. | `pb-transfer::compress` |
+| **Connection Flood / Slowloris / OOM** | Floods TCP `41330` with stalled handshakes or giant manifests | Pre-auth timeouts (`HELLO_TIMEOUT = 5 s`, `WHOLE_HANDSHAKE_TIMEOUT = 10 s`), global/per-IP connection & rate limiters, pre-allocation header length caps, and `DeviceMemoryTier` caps (Mobile: 64 MiB buffer / 1M entries; Desktop: 256 MiB / 10M entries). | `pb-core::limiter`, `pb-core::session`, `pb-transfer::scheduler` |
+| **Plaintext Key Exposure on Disk** | Local attacker or backup reads app data directory | `identity.key.wrapped` (`PBI1`) is encrypted via **Android Keystore**, **Windows DPAPI**, **macOS Keychain**, or **Linux Secret Service (`libsecret`)**. Release builds **fail closed** if OS keywrap is unavailable. | `pb-core::engine`, OS native bridges |
+| **Compromised Update CDN / DNS** | Serves tampered `updates.json` pointing to malware | Production builds embed an offline-generated 64-char hex Ed25519 public key (`UPDATES_MANIFEST_PUBKEY_HEX`) and verify the `peerbolt-updates-manifest-v1\n` domain-separated signature inside `pb-ffi` (`ring::signature::ED25519`), over HTTPS with `followRedirects = false` and response size caps. | `pb-crypto::manifest_sig`, `pb-ffi`, `app/lib/core/brand_config.dart` |
+| **Dependency Supply Chain** | Vulnerable or license-incompatible Rust crate | Strict `core/deny.toml` policy audited via `cargo-deny` alongside minimal dependency hygiene and 5 `cargo-fuzz` targets (`fuzz/`). | `core/deny.toml`, `fuzz/` |
+
+---
+
+## 3. Connection & Session Rate Limiters (`pb-core/src/limiter.rs`)
+
+| Parameter | Limit | Scope |
+| :--- | :--- | :--- |
+| `MAX_CONCURRENT_UNAUTH_GLOBAL` | `16` | Maximum simultaneous unauthenticated handshakes across all peers |
+| `MAX_CONCURRENT_UNAUTH_PER_SOURCE` | `2` | Maximum simultaneous unauthenticated handshakes from one source IP |
+| `MAX_RATE_GLOBAL_PER_SEC` | `20 / s` | Maximum new incoming connection attempts globally per second |
+| `MAX_RATE_PER_SOURCE_PER_SEC` | `3 / s` | Maximum new incoming connection attempts per source IP per second |
+| `MAX_ACTIVE_INCOMING_SESSIONS` | `1` | Active incoming transfer sessions (additional senders receive `E_BUSY`) |
+| `MAX_PENDING_OFFERS` | `4` | Maximum queued incoming offers awaiting user decision |
+| `HELLO_TIMEOUT` | `5 s` | Hard deadline to complete 64-byte `Hello` exchange |
+| `WHOLE_HANDSHAKE_TIMEOUT` | `10 s` | Hard deadline to complete full Noise handshake |
+
+---
+
+## 4. Trust State Machine & Auto-Accept Guardrails (`pb-crypto/src/trust.rs`)
+
+Peers are classified into four ordered trust levels stored in `trust.bin` (`PBT1` v1):
+
+1. **`Unknown (0)`:** First-contact peer. Always requires explicit user acceptance (and SAS/QR verification on first contact).
+2. **`Verified (1)`:** Cryptographic identity confirmed via SAS or QR, but not granted auto-accept privileges.
+3. **`Trusted (2)`:** Explicitly promoted by the user. Eligible for granular `AutoAcceptPolicy`:
+   * `auto_accept_files` (default `true` once promoted to `Trusted`)
+   * `max_session_bytes` (default **2 GiB** — `DEFAULT_AUTO_ACCEPT_CAP`, user-configurable)
+   * `auto_accept_clipboard` (default `false`)
+   * `auto_copy_clipboard` (default `false`)
+   * **`NORMATIVE_DENIED_EXTENSIONS`** (disqualifies auto-accept and forces manual confirmation):
+     `exe`, `msi`, `bat`, `cmd`, `ps1`, `vbs`, `js`, `jar`, `apk`, `app`, `dmg`, `pkg`, `sh`, `lnk`, `scr`
+4. **`Blocked (3)`:** All incoming offers and connections are rejected automatically.
+
+If a previously paired peer presents a different static X25519 key, PeerBolt raises a **key-changed warning** and refuses silent trust inheritance until re-verified.
+
+---
+
+## 5. Signed Release Manifest Verification (`updates.json`)
+
+Production builds verify release manifests offline-signed via `peerbolt manifest sign` (see [`docs/CLI.md`](CLI.md)):
+* **Algorithm:** Ed25519 (`ring::signature::ED25519`) over `b"peerbolt-updates-manifest-v1\n" || payload_utf8`.
+* **Key Isolation:** The 32-byte signing seed is kept strictly offline; only the 64-char hex public key is compiled into releases via `--dart-define=UPDATES_MANIFEST_PUBKEY_HEX=<pubkey>`.
+* **Transport Hardening:** HTTPS only, `followRedirects = false`, bounded response body, ETag/304 conditional caching, 12-hour cooldown, and Google Play channel isolation (`DISTRIBUTION_CHANNEL=play` never prompts external APK installs).
+
+---
+
+## 6. Explicit Residual Risks
+
+No LAN tool can eliminate every physical or OS-level threat. Users should be aware of the following boundaries:
+
+* **Compromised Endpoint OS:** PeerBolt protects data in transit and wraps identity keys via the OS keychain/keystore, but cannot protect files or clipboard items from root/SYSTEM malware already running on the sending or receiving device.
+* **User Bypassing SAS Verification:** Ignoring or blindly confirming the 6-digit / 4-word SAS on an untrusted public network weakens first-contact MitM protection (use QR pairing when devices are physically next to each other).
+* **Local Traffic Analysis:** UDP beacons (`PBB1`) and mDNS announcements reveal that a PeerBolt device is present on the LAN unless visibility is set to **Hidden** (and **Contacts Only** omits the device display name and uses rotating epoch tokens). TCP packet timing and total transfer volume remain observable to a local router or Wi-Fi sniffer.
+* **Unverified Builds:** Running third-party binaries without checking published `SHA256SUMS.txt` or compiling from source bypasses supply-chain guarantees.
+
+---
+
+# SECTION 5: PRIVACY POLICY (docs/PRIVACY.md)
+
+# Privacy Policy
+
+**Product:** PeerBolt (`in.premansh.peerbolt`)  
+**Published URL:** `https://peerbolt.premansh.in/privacy`  
+**Last Updated:** 2026-12-16
+
+PeerBolt is designed from the ground up as an **offline-first, serverless, peer-to-peer** file and clipboard sharing application.
+
+---
+
+## 1. Direct Local Transfers (Zero Cloud Intermediaries)
+
+* All file, folder, and clipboard transfers happen **directly between your devices** over your local network (Wi-Fi LAN/Hotspot, Ethernet, USB-Ethernet, or USB tethering).
+* Every byte after the initial protocol handshake is end-to-end encrypted using the **Noise Protocol (`Noise_XX` / `Noise_NNpsk0`)** with authenticated encryption (`AES-256-GCM` or `ChaCha20-Poly1305`) and verified with BLAKE3 integrity hashes.
+* The developer operates **no file-relay servers, user accounts, or cloud storage**. We never see, store, or have access to your files, folder names, clipboard contents, device identities, or local network addresses.
+
+---
+
+## 2. Data Stored Strictly On Your Device
+
+To operate reliably, PeerBolt stores the following files locally in your device's application data directory (never transmitted to the developer):
+
+| Local Artifact | Purpose & Retention |
+| :--- | :--- |
+| `identity.key.wrapped` (`PBI1`) | Your device's X25519 key pair, wrapped by OS secure storage (**Android Keystore**, **Windows DPAPI**, **macOS Keychain**, or **Linux Secret Service (`libsecret`)**). |
+| `trust.bin` (`PBT1`), `trusted_addrs_v1.json` | Public key fingerprints, per-device auto-accept preferences, and cached last-known LAN addresses for devices you explicitly paired with. |
+| `settings.json`, `history.json` | Display name, language, onboarding state, receive folder (including the persistent Android SAF URI permission scoped strictly to the single folder you select), transfer preferences, and local transfer history. |
+| `.peerbolt.journal` (`PBJ1`) | Append-only binary hashes of completed transfer segments (stored in app-private storage on Android Scoped Storage builds, or inside the receive folder on desktop) so interrupted transfers resume cleanly. Deleted on clean transfer completion. |
+| `clipboard_pending/` | Ephemeral staging folder for incoming clipboard items, isolated from your Downloads/Gallery and **automatically deleted after 15 minutes** unless you tap **Save to Downloads**. |
+| `peerbolt.log` | Rolling local diagnostic log capped at **5 MB total** (`2.5 MB × 2` rotating files). Local usernames, home paths, and IPv4 addresses are redacted by default unless you manually enable **Unredacted Debug Logging** in Settings. |
+
+**Typical Local App Data Directories:**
+* **Android:** App-private internal storage (`/data/user/0/in.premansh.peerbolt/files/`), automatically erased on uninstall.
+* **Linux:** `$XDG_DATA_HOME/in.premansh.peerbolt` (usually `~/.local/share/in.premansh.peerbolt`).
+* **Windows:** `%APPDATA%\in.premansh.peerbolt` (or `%LOCALAPPDATA%` per Flutter `path_provider`).
+* **macOS:** `~/Library/Application Support/in.premansh.peerbolt`.
+
+---
+
+## 3. Optional Static Update Check (`updates.json`)
+
+* Standard builds include a lightweight, read-only check against a static Ed25519-signed `updates.json` manifest hosted over HTTPS (`autoUpdateCheckEnabled`, toggleable in **Settings**).
+* The update check sends **no user ID, device ID, file data, or telemetry payload**—it performs a plain conditional HTTPS `GET` (`ETag`/`304`, 12-hour cooldown, redirects disabled) and compares version strings locally on your device.
+* **Zero-Network / Packager Builds:** Disabling automatic update checks in Settings or compiling with `--dart-define=DISABLE_UPDATE_CHECK=true` (used by F-Droid and Flatpak builds; see [`docs/BUILD_AND_DEV.md`](BUILD_AND_DEV.md)) removes update-check networking completely.
+
+---
+
+## 4. Optional Anonymous Usage Stats (Default OFF)
+
+* Anonymous usage statistics are **disabled by default** — zero telemetry requests are made unless you explicitly opt in.
+* On first launch (and in **Settings → Privacy & Logging**), you may optionally enable **Anonymous Usage Stats**.
+* If you explicitly opt in (and when the stats endpoint is configured via `STATS_ENDPOINT_URL`), the app transmits **strictly** the following 7 coarse, non-identifying fields over HTTPS:
+
+```json
+{
+  "app_ver": "1.0.0",
+  "os": "android",
+  "event": "transfer_completed",
+  "error_code": "none",
+  "transport": "wifi_5_6ghz",
+  "size_bucket": "10MB-100MB",
+  "speed_bucket": "25-75MBps"
+}
+```
+
+* **What is NEVER collected:** Filenames, file contents, directory paths, clipboard text/images, device names, peer IDs, IP addresses, Wi-Fi SSIDs, MAC addresses, or advertising identifiers. Incoming IP headers are stripped at the edge before aggregation.
+* **Packager Kill Switch:** Builds compiled with `--dart-define=DISABLE_TELEMETRY=true` and Cargo feature `disable-telemetry` remove optional stats networking completely.
+
+---
+
+## 5. Google Play Data Safety Summary
+
+* **No data shared with third parties.**
+* **Zero required data collection:** Core transfers function 100% offline with optional stats disabled by default and static update checks toggleable in Settings (zero personal or device identifiers transmitted).
+* **Encryption in transit:** Both static update manifest fetches and any opt-in anonymous metrics use HTTPS exclusively.
+* **User control & deletion:** You can disable update checks or optional stats at any time in Settings, clear local history/logs in-app, or delete all local app data by uninstalling the app.
+
+---
+
+## 6. India DPDP Act, 2023 & DPDP Rules, 2025 Alignment
+
+PeerBolt is engineered to align with India's Digital Personal Data Protection (DPDP) Act, 2023 and DPDP Rules, 2025:
+
+* **Data Minimization:** Core P2P transfers never leave your local network, static update checks carry zero personal data, and optional stats contain zero personal data—avoiding personal data collection altogether.
+* **Free, Informed, Unconditional Consent:** Optional stats are strictly opt-in (default OFF) via a plain-language itemized notice, and declining has zero effect on app functionality.
+* **Easy Withdrawal & Erasure:** Consent can be withdrawn in one tap inside **Settings → Privacy & Logging**, and all local files can be erased immediately from your device.
+
+---
+
+## 7. Contact & Security Disclosures
+
+* **Privacy & Compliance Contact:** `premanshtripathi@gmail.com` (`https://peerbolt.premansh.in/privacy`)
+* **Security Vulnerabilities:** Report privately via GitHub Private Vulnerability Reporting (**Security → Advisories → Report a vulnerability**), as detailed in [`SECURITY.md`](../SECURITY.md) and [`docs/SECURITY_MODEL.md`](SECURITY_MODEL.md).
+
+---
+
+# SECTION 6: BUILD, PACKAGING & KILL SWITCHES (docs/BUILD_AND_DEV.md)
+
+# Build, Packaging, Fuzzing & Profiling Guide
+
+This manual covers building PeerBolt from source, running all verification and fuzzing suites, configuring compile-time distribution flags, producing reproducible release artifacts for Android, Linux, Windows, and macOS, and profiling end-to-end transfer performance.
+
+---
+
+## 1. Prerequisites & Toolchains
+
+### Core Requirements (All Platforms)
+* **Rust:** Stable toolchain (`edition = 2021`) with `rustfmt` and `clippy` (`rustup component add rustfmt clippy`).
+* **Flutter:** Stable Flutter SDK with target desktop/mobile platforms enabled.
+* **Python 3 + Pillow** *(optional)*: Only needed when regenerating 4-OS application icons via `tools/generate_app_icons.py`.
+
+### Platform-Specific Dependencies
+
+| Platform | Required Packages / SDKs |
+| :--- | :--- |
+| **Linux (Host & Build)** | `clang`, `cmake`, `ninja-build`, `pkg-config`, `libgtk-3-dev`, `libsecret-1-dev`, `liblzma-dev` (Ubuntu/Debian). For portable all-distro tarballs (`GLIBC <= 2.34`), Docker with `ubuntu:22.04`. |
+| **Android (on Linux/macOS)** | Android SDK (`compileSdk`/`targetSdk` 36), Android NDK **r27+** (required for 16 KB ELF page alignment), JDK 21, `rustup target add aarch64-linux-android`, and `cargo-ndk` (v4.x). |
+| **Windows (10 / 11)** | Visual Studio 2022 Build Tools (**Desktop development with C++**), Windows 10/11 SDK, and Rust MSVC target (`x86_64-pc-windows-msvc`). |
+| **macOS (Apple Silicon / Intel)** | Xcode Command Line Tools, CocoaPods, and `aarch64-apple-darwin` (and/or `x86_64-apple-darwin`) Rust target. |
+
+---
+
+## 2. Everyday Development & Verification Workflow
+
+Always build release `pb-ffi` and `pb-cli` before running `flutter test`—several Flutter integration tests dynamically load `libpeerbolt_ffi.{so,dll,dylib}` and invoke the release `peerbolt` binary to verify real Ed25519 manifest signing and FFI round-trips.
+
+```bash
+# 1. Rust formatting, strict Clippy lints, full workspace tests, and release FFI/CLI
+cd core
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo build --release -p pb-ffi -p pb-cli
+
+# 2. Verify docs/protocol.json remains byte-for-byte synced with pb-proto
+cargo test -p pb-proto --test protocol_json_sync
+
+# 3. Flutter localization codegen, static analysis, and unit/widget test suite
+cd ../app
+flutter pub get
+flutter gen-l10n
+flutter analyze
+flutter test
+
+# 4. Android Kotlin compile & JVM unit tests (requires one prior `flutter build apk` on a fresh clone to bootstrap ./gradlew)
+cd android
+./gradlew :app:compileReleaseKotlin :app:testDebugUnitTest
+```
+
+> **Low-RAM Tip:** On machines with <= 16 GB RAM, cap Cargo and Flutter parallelism (`cargo test --workspace -j 4`, `cargo build --release -p pb-ffi -p pb-cli -j 4`, `flutter test -j 2`) and keep `CARGO_TARGET_DIR` on disk rather than `/tmp` (`tmpfs`).
+
+### Regenerating 4-OS App Icons
+
+```bash
+python3 tools/generate_app_icons.py
+```
+
+---
+
+## 3. Compile-Time Configuration & Packager Kill Switches
+
+All branding, update endpoints, and privacy kill switches are centralized in `app/lib/core/brand_config.dart` and Cargo features in `core/crates/{pb-core,pb-ffi}/Cargo.toml`.
+
+### Complete `--dart-define` Reference
+
+| Flag | Type | Default | Purpose |
+| :--- | :--- | :--- | :--- |
+| `DISTRIBUTION_CHANNEL` | `String` | `github` | Channel identifier (`github`, `play`, `fdroid`, `direct`). Setting `play` restricts update prompts strictly to Google Play (`play.google.com`) and never links external APKs. |
+| `SITE_DOMAIN` | `String` | `peerbolt.premansh.in` | Base host used to derive `websiteUrl`, `privacyPolicyUrl`, `downloadsUrl`, and default `updatesManifestUrl`. |
+| `REPO_URL` | `String` | `https://github.com/premanshtripathi/peerbolt` | Source repository URL and default base for `issueTrackerUrl`. |
+| `ISSUE_TRACKER_URL` | `String` | `""` (`$REPO_URL/issues/new`) | Overrides the in-app "Report an Issue" destination. |
+| `UPDATES_MANIFEST_URL` | `String` | `""` (`https://$SITE_DOMAIN/updates.json`) | Primary HTTPS URL for static update manifest checks. |
+| `FALLBACK_UPDATES_MANIFEST_URL` | `String` | `https://peerbolt.github.io/updates.json` | Secondary mirror checked only when the primary manifest URL is unreachable. |
+| `UPDATES_MANIFEST_PUBKEY_HEX` | `String` | `""` | 64-char lowercase hex Ed25519 public key. When non-empty (required for production releases), unsigned or invalidly signed manifests are rejected; verified manifests may redirect to any valid public HTTPS host for seamless domain migrations. |
+| `DISABLE_UPDATE_CHECK` | `bool` | `false` | Compile-time kill switch that strips all `updates.json` networking. |
+| `DISABLE_TELEMETRY` | `bool` | `false` | Compile-time kill switch that strips all optional anonymous stats networking in Dart. Pair with Cargo `--features disable-telemetry`. |
+| `STATS_ENDPOINT_URL` | `String` | `""` | HTTPS endpoint for opt-in zero-PII stats. Empty string acts as a silent no-op even if opted in. |
+
+### Cargo Feature Flags
+
+* `pb-core` / `pb-ffi` feature **`disable-telemetry`**: Sets `pb_core::diagnostics::is_telemetry_compiled_out() == true` and compiles out optional telemetry emission in Rust.
+
+### Standard Packager Recipes
+
+* **F-Droid / Zero-Network Distro Build (Flatpak, Debian, AUR):**
+  ```bash
+  cargo build --release -p pb-ffi --features disable-telemetry
+  flutter build apk --release --target-platform android-arm64 \
+    --dart-define=DISTRIBUTION_CHANNEL=fdroid \
+    --dart-define=DISABLE_TELEMETRY=true \
+    --dart-define=DISABLE_UPDATE_CHECK=true
+  ```
+* **Google Play Production Build (`.aab`):**
+  ```bash
+  flutter build appbundle --release \
+    --dart-define=DISTRIBUTION_CHANNEL=play \
+    --dart-define=UPDATES_MANIFEST_PUBKEY_HEX=<64-char-hex-pubkey>
+  ```
+* **GitHub Release Production Build:**
+  ```bash
+  flutter build linux --release \
+    --dart-define=DISTRIBUTION_CHANNEL=github \
+    --dart-define=UPDATES_MANIFEST_PUBKEY_HEX=<64-char-hex-pubkey>
+  ```
+
+---
+
+## 4. Platform Release Build Playbooks
+
+### 4.1 Android (`arm64-v8a` APK / Play AAB)
+
+> **NDK Platform Flag Note:** `pb-ffi/build.rs` links `libandroid.so` for `android_setsocknetwork` (requires Android API >= 23). In `cargo-ndk` v4.x, pass **`--platform 24`** (or `-P 24`) — never lowercase `-p 24`, which collides with Cargo's `--package` flag.
+
+```bash
+# 1. Cross-compile pb-ffi for arm64-v8a with 16 KB ELF page-size alignment
+cd core
+RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384" \
+  cargo ndk --platform 24 -t arm64-v8a -o ../app/android/app/src/main/jniLibs \
+  build --release -p pb-ffi
+
+# 2. Verify every ELF PT_LOAD segment is >= 16 KB (0x4000) aligned
+cd ..
+./tools/check_16kb_alignment.sh app/android/app/src/main/jniLibs/arm64-v8a/libpeerbolt_ffi.so
+
+# 3. Build release APK (bootstraps ./gradlew on fresh clones; replace `apk` with `appbundle` for Google Play)
+(cd app && flutter pub get && flutter gen-l10n && \
+  flutter build apk --release --target-platform android-arm64)
+
+# 4. Run Android Kotlin compile & JVM unit tests
+(cd app/android && ./gradlew :app:compileReleaseKotlin :app:testDebugUnitTest)
+```
+
+### 4.2 Portable Linux (`x86_64`, `GLIBC <= 2.34`)
+
+Building directly on Ubuntu 24.04+ links symbols against `GLIBC 2.38+`, preventing the tarball from running on Ubuntu 22.04, Debian 12, or RHEL 9. Build inside an **Ubuntu 22.04 container** (or equivalent glibc 2.35/2.34 sysroot) for portable binaries:
+
+```bash
+# Inside an Ubuntu 22.04 build container (with Rust + Flutter + GTK3/libsecret dev libs):
+(cd core && cargo build --release -p pb-ffi -p pb-cli)
+(cd app && flutter pub get && flutter gen-l10n && flutter build linux --release)
+
+# Verify maximum required GLIBC symbol version
+objdump -T app/build/linux/x64/release/bundle/lib/libpeerbolt_ffi.so \
+  | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sort -Vu | tail -n 5
+```
+
+Desktop integration and firewall helpers are provided under `tools/packaging/linux/`:
+* `in.premansh.peerbolt.desktop` — FreeDesktop `.desktop` launcher entry.
+* `ufw-peerbolt` — UFW application profile (`41330/tcp`, `41318/udp`, `5353/udp`).
+* `firewalld-peerbolt.xml` — `firewalld` service definition.
+
+### 4.3 Windows (`x86_64` Native MSVC Zip)
+
+Run from PowerShell on Windows 10/11 with Visual Studio Build Tools installed:
+
+```powershell
+cd core
+cargo build --release -p pb-ffi -p pb-cli
+
+cd ..\app
+flutter pub get
+flutter gen-l10n
+flutter build windows --release
+```
+
+Assemble the portable `.zip` with:
+1. All files from `app\build\windows\x64\runner\Release\` (including `peerbolt.exe`, `peerbolt_ffi.dll`, Flutter engine DLLs, and `data/`).
+2. `core\target\release\peerbolt.exe` renamed to `peerbolt-cli.exe` (optional headless CLI companion).
+3. `tools\packaging\windows\setup_firewall.bat` (optional one-click Windows Defender Firewall inbound rule helper for TCP `41330` and UDP `41318`).
+4. Redistributable MSVC runtime DLLs (`vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll`) alongside the executable so fresh Windows installs do not require a separate VC++ Redistributable download.
+
+### 4.4 macOS (`arm64` App Bundle)
+
+```bash
+# 1. Build universal or arm64 Rust FFI library
+(cd core && cargo build --release -p pb-ffi --target aarch64-apple-darwin)
+
+# 2. Build Flutter macOS release bundle
+(cd app && flutter pub get && flutter gen-l10n && flutter build macos --release)
+
+# 3. Embed libpeerbolt_ffi.dylib, fix @rpath install_name, sign, and archive
+APP="app/build/macos/Build/Products/Release/PeerBolt.app"
+mkdir -p "$APP/Contents/Frameworks"
+cp core/target/aarch64-apple-darwin/release/libpeerbolt_ffi.dylib "$APP/Contents/Frameworks/"
+install_name_tool -id "@rpath/libpeerbolt_ffi.dylib" \
+  "$APP/Contents/Frameworks/libpeerbolt_ffi.dylib"
+codesign --force --deep --sign - "$APP"
+mkdir -p dist
+ditto -c -k --sequesterRsrc --keepParent "$APP" dist/peerbolt-macos.zip
+```
+
+*(For public notarized releases, replace `--sign -` with your Apple Developer ID Application identity, enable hardened runtime `--options runtime`, and submit via `xcrun notarytool`.)*
+
+---
+
+## 5. Fuzzing & Security Verification (`fuzz/`)
+
+PeerBolt maintains five `cargo-fuzz` (`libFuzzer`) targets covering all untrusted network and disk parsers:
+
+| Fuzz Target | File | Attack Surface Covered |
+| :--- | :--- | :--- |
+| `fuzz_hello_beacon` | `fuzz/fuzz_targets/fuzz_hello_beacon.rs` | 64-byte `PBH1` Hello packets and `<= 128`-byte `PBB1` UDP beacons |
+| `fuzz_frame_header` | `fuzz/fuzz_targets/fuzz_frame_header.rs` | 20-byte encrypted frame headers, flag masks, reserved bytes, length bounds |
+| `fuzz_control_cbor` | `fuzz/fuzz_targets/fuzz_control_cbor.rs` | CBOR control messages (`OFFER`, `MANIFEST_PAGE`, `CONTROL`, `ERROR`, etc.) |
+| `fuzz_path_sanitizer` | `fuzz/fuzz_targets/fuzz_path_sanitizer.rs` | Wire path validation, traversal (`..`), NUL bytes, Windows reserved names, Unicode normalization |
+| `fuzz_journal_replay` | `fuzz/fuzz_targets/fuzz_journal_replay.rs` | Versioned `PBJ1` + legacy headerless `.peerbolt.journal` replay & truncation recovery |
+
+**Running a fuzz target (requires Rust nightly + `cargo-fuzz`):**
+
+```bash
+cd fuzz
+cargo +nightly fuzz run fuzz_control_cbor -- -max_total_time=120
+cargo +nightly fuzz run fuzz_path_sanitizer -- -max_total_time=120
+```
+
+In addition, `pb-testkit` runs deterministic fuzz smoke tests and chaos/kill-loop recovery tests on stable Rust as part of `cargo test --workspace`.
+
+---
+
+## 6. Repository Tooling (`tools/`)
+
+| Tool | Purpose |
+| :--- | :--- |
+| `tools/check_16kb_alignment.sh` | Verifies ELF `PT_LOAD` `p_align >= 0x4000` (16 KB) for Android 15+ Play compliance. |
+| `tools/bisect_perf.sh` | Automated `git bisect` helper running `peerbolt bench` to isolate throughput regressions. |
+| `tools/generate_app_icons.py` | Generates all 4-OS app icons plus Android adaptive/monochrome/notification drawables. |
+| `tools/packaging/linux/` | FreeDesktop `.desktop` file, `ufw-peerbolt`, and `firewalld-peerbolt.xml`. |
+| `tools/packaging/windows/setup_firewall.bat` | Interactive Windows Defender Firewall inbound rule helper. |
+| `tools/toggle_legacy_mlkit_scanner.sh` | Switches between FOSS ZXing QR scanning (default) and optional legacy ML Kit scanner files under `tools/legacy_mlkit_scanner/`. |
+
+---
+
+## 7. Performance Profiling & Benchmarking Guide
+
+Always isolate **(1) raw network ceiling**, **(2) storage ceiling**, and **(3) PeerBolt CPU/async/crypto overhead** before tuning or reporting numbers. Every benchmark report should record:
+* **Transport medium:** e.g., Wi-Fi 6 (80 MHz / 160 MHz), 1 Gbps / 2.5 Gbps Ethernet, USB-Ethernet, or USB tethering.
+* **Storage tier:** NVMe SSD, SATA SSD, UFS 3.1/4.0, or eMMC.
+* **Workload:** Single large incompressible file (e.g., 1–4 GiB random bytes) vs. many small files (e.g., 2,000 × 32 KiB).
+* **Parallelism & hardware:** Data connection count, OS versions, and CPU models on both ends.
+
+### 7.1 Establish the Network Ceiling (`iperf3`, `ss -ti`, `iw`)
+
+1. **Measure raw TCP bandwidth (1 stream vs. 4 parallel streams):**
+   ```bash
+   # Receiver
+   iperf3 -s
+
+   # Sender
+   iperf3 -c <receiver-ip> -t 15 -P 1
+   iperf3 -c <receiver-ip> -t 15 -P 4
+   ```
+   *Signal to check:* If `iperf3 -P 4` matches PeerBolt's throughput within ~5–10%, you are network-bound, not engine-bound.
+
+2. **Inspect live TCP socket internals during an active PeerBolt transfer:**
+   ```bash
+   watch -n 1 "ss -ti '( dport = :41330 or sport = :41330 )'"
+   ```
+   *Signals to check:* Watch `cwnd`, `rtt`, `retrans`, `pacing_rate`, `send`, and `rwnd_limited` / `sndbuf_limited`. Rising `retrans` indicates Wi-Fi contention or router bufferbloat; persistent `rwnd_limited` indicates receiver disk or app backpressure.
+
+3. **Check Linux Wi-Fi PHY link rate and retries:**
+   ```bash
+   iw dev <wifi-iface> link
+   iw dev <wifi-iface> station dump
+   ```
+
+### 7.2 Establish the Storage Ceiling (`fio`, `iostat`)
+
+1. **Measure sustained sequential write throughput on the receive filesystem (avoid `/tmp` `tmpfs`):**
+   ```bash
+   fio --name=pb_seqwrite --ioengine=sync --rw=write --bs=1M --size=2G \
+     --direct=1 --filename="$HOME/Downloads/pb_fio_test.bin"
+   rm -f "$HOME/Downloads/pb_fio_test.bin"
+   ```
+
+2. **Watch disk utilization and `%iowait` during a live transfer:**
+   ```bash
+   iostat -xz 1
+   ```
+   *Signal to check:* `%util` near `100%` or high `w_await` during receive confirms the bottleneck is storage flush/commit rather than TCP or crypto.
+
+### 7.3 Profile PeerBolt Engine Overhead (`peerbolt bench`, `perf`, `tokio-console`, `simpleperf`)
+
+* **Loopback regression baseline (`peerbolt bench` & `tools/bisect_perf.sh`):**
+  ```bash
+  ./core/target/release/peerbolt bench -l 256 -s 1000 -c 4
+  ```
+  Loopback isolates CPU/crypto/framing/storage overhead from Wi-Fi variance. Use `tools/bisect_perf.sh` with `git bisect` to pinpoint commits that regress throughput.
+
+* **Linux CPU flamegraphs (`perf`):**
+  ```bash
+  perf record -F 99 -g --call-graph dwarf -p "$(pidof peerbolt)" -- sleep 20
+  perf report --stdio | head -n 60
+  ```
+  *Signals to check:* Compare time spent in `chacha20`/`aes_gcm` (crypto), `blake3` (hashing), `zstd` (compression — should automatically bypass above `300 MB/s` or for `KNOWN_COMPRESSED_EXTENSIONS`), and `pwrite64`/`fsync` (storage).
+
+* **Async task contention (`tokio-console`):**
+  Rebuild locally with `RUSTFLAGS="--cfg tokio_unstable"` to inspect Tokio task poll latencies, bounded-channel backpressure, and lock contention between control and data lanes.
+
+* **Android native profiling (`simpleperf`):**
+  Use the NDK's `simpleperf/app_profiler.py` against `in.premansh.peerbolt` to profile `libpeerbolt_ffi.so` on device, checking for unnecessary JNI copies, SAF `pwrite` stalls, or thermal throttling.
+
+* **Built-in Stage Timers & Sanitized Diagnostics:**
+  Export **Settings → Diagnostics → Export Diagnostics** right after a transfer to inspect per-stage timings, active transport classification, adaptive stream counts, and `tcp_stats` snapshots recorded directly by `pb-core`.

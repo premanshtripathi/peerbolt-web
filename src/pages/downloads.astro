@@ -8,25 +8,58 @@ import releases from '../data/releases.json';
 
 const osOrder = ['android', 'linux', 'windows', 'macos'] as const;
 
+const OS_ICONS: Readonly<Record<(typeof osOrder)[number], string>> = {
+  android:
+    'M7 10h10v7a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-7Zm2-3 1.5-2.5M15 7l-1.5-2.5M8 10a4 4 0 0 1 8 0',
+  linux:
+    'M12 3c2.5 0 4 2.2 4 5.2 0 2 1.5 3.6 1.5 6.3 0 2.7-2 5.5-5.5 5.5s-5.5-2.8-5.5-5.5c0-2.7 1.5-4.3 1.5-6.3C8 5.2 9.5 3 12 3Z',
+  windows: 'M3 5.5 10.5 4v7H3V5.5Zm9.5-1.7L21 2.5V11h-8.5V3.8ZM3 13h7.5v7L3 18.5V13Zm9.5 0H21v8.5l-8.5-1.3V13Z',
+  macos:
+    'M16.5 12.6c0-2.1 1.7-3.1 1.8-3.2-1-1.5-2.5-1.7-3-1.7-1.3-.1-2.5.8-3.2.8-.7 0-1.7-.8-2.8-.8-1.5 0-2.8.9-3.5 2.2-1.5 2.6-.4 6.5 1.1 8.6.7 1 1.6 2.2 2.7 2.1 1.1 0 1.5-.7 2.8-.7 1.3 0 1.7.7 2.8.7 1.2 0 1.9-1 2.6-2 .8-1.2 1.2-2.4 1.2-2.5-.1 0-2.5-1-2.5-3.5ZM14.4 6.2c.6-.8 1-1.8.9-2.9-.9 0-2 .6-2.6 1.4-.6.7-1.1 1.8-.9 2.8 1 .1 2-.5 2.6-1.3Z',
+};
+
 const sha256Text = osOrder
   .filter((key) => releases.artifacts[key].status === 'ready')
   .map((key) => `${releases.artifacts[key].sha256}  ${releases.artifacts[key].filename}`)
   .join('\n');
+
+const downloadsJsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    name: 'Download PeerBolt',
+    url: `${SITE.siteUrl}/downloads`,
+    description:
+      'Official PeerBolt binaries for Android, Linux, Windows, and macOS with deterministic SHA-256 verification.',
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE.siteUrl}/` },
+      { '@type': 'ListItem', position: 2, name: 'Downloads', item: `${SITE.siteUrl}/downloads` },
+    ],
+  },
+];
 ---
 
 <BaseLayout
   title="Downloads & SHA-256 Verification"
   description="Download official PeerBolt binaries for Android, Linux, Windows, and macOS with deterministic SHA256SUMS verification."
   canonicalPath="/downloads"
+  jsonLd={downloadsJsonLd}
 >
   <section class="mx-auto max-w-6xl px-4 py-14 sm:px-6">
     <div class="max-w-3xl">
-      <span class="pb-badge font-mono">Release {releases.version} · {releases.channel}</span>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="pb-badge font-mono">Release {releases.version} · {releases.channel}</span>
+        <span class="font-mono text-xs text-[var(--text-muted)]">Updated {releases.releasedAt}</span>
+      </div>
       <h1 class="mt-4 text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-4xl">
         Download PeerBolt
       </h1>
       <p class="mt-3 text-base leading-relaxed text-[var(--text-secondary)]">
-        Official binaries are distributed via GitHub Releases with deterministic <code class="font-mono">SHA256SUMS.txt</code> digests. No bundled adware, no telemetry by default, and full source available under GPLv3.
+        Official binaries are distributed via GitHub Releases with deterministic <code class="font-mono">SHA256SUMS.txt</code> digests. Zero adware, default-OFF telemetry, and full GPLv3 source code.
       </p>
     </div>
 
@@ -38,18 +71,25 @@ const sha256Text = osOrder
           <article id={key} data-os-card={key} class="pb-card flex flex-col justify-between p-6">
             <div>
               <div class="flex items-center justify-between gap-2">
-                <h2 class="text-xl font-bold text-[var(--text-primary)]">{item.label}</h2>
+                <div class="flex items-center gap-2.5">
+                  <span class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d={OS_ICONS[key]} />
+                    </svg>
+                  </span>
+                  <h2 class="text-xl font-bold text-[var(--text-primary)]">{item.label}</h2>
+                </div>
                 <div class="flex items-center gap-2">
                   <span data-os-badge hidden class="rounded bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent)]">
                     Recommended
                   </span>
-                  <span class="rounded border border-[var(--border-subtle)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
+                  <span class="rounded border border-[var(--border-subtle)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)] tabular-nums">
                     {isReady ? item.size : 'Pending'}
                   </span>
                 </div>
               </div>
 
-              <p class="mt-2 text-sm text-[var(--text-secondary)]">{item.requirements}</p>
+              <p class="mt-3 text-sm text-[var(--text-secondary)]">{item.requirements}</p>
 
               <div class="mt-4 rounded-lg bg-[var(--bg-subtle)] p-3 font-mono text-xs">
                 <div class="text-[var(--text-primary)]">{item.filename}</div>
@@ -63,7 +103,9 @@ const sha256Text = osOrder
                   Download via GitHub Releases
                 </a>
               ) : (
-                <span class="pb-btn-secondary text-sm opacity-75">Apple Silicon Build Pending</span>
+                <span class="pb-status-pending" aria-disabled="true">
+                  Apple Silicon Build Pending
+                </span>
               )}
               <a href={`/install/${key}`} class="pb-btn-secondary text-sm">
                 Install Guide
@@ -73,6 +115,7 @@ const sha256Text = osOrder
                   type="button"
                   class="pb-copy-btn"
                   data-copy-text={`${item.sha256}  ${item.filename}`}
+                  aria-label={`Copy ${item.label} SHA-256 checksum`}
                 >
                   Copy SHA-256
                 </button>
@@ -92,25 +135,77 @@ const sha256Text = osOrder
             Always verify the cryptographic hash before running binaries downloaded from any mirror.
           </p>
         </div>
-        <button type="button" class="pb-copy-btn" data-copy-text={sha256Text}>
-          Copy All Sums
-        </button>
+        <div class="flex flex-wrap items-center gap-2">
+          <a
+            href={releases.sha256SumsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="pb-btn-secondary py-1.5 text-xs"
+          >
+            Open SHA256SUMS.txt
+          </a>
+        </div>
       </div>
 
-      <pre class="pb-code-block mt-4"><code>{sha256Text}</code></pre>
+      <div class="pb-doc-code mt-4">
+        <div class="pb-doc-code-bar">
+          <span class="pb-doc-code-lang">SHA256SUMS.txt · {releases.version}</span>
+          <button
+            type="button"
+            class="pb-copy-btn"
+            data-copy-text={sha256Text}
+            aria-label="Copy all SHA-256 checksums"
+          >
+            Copy All Sums
+          </button>
+        </div>
+        <pre><code>{sha256Text}</code></pre>
+      </div>
 
       <div class="mt-5 grid gap-4 md:grid-cols-3">
-        <div>
-          <div class="font-mono text-xs font-semibold text-[var(--accent)]">LINUX</div>
-          <pre class="pb-code-block mt-1.5"><code>sha256sum -c SHA256SUMS.txt --ignore-missing</code></pre>
+        <div class="pb-doc-code m-0">
+          <div class="pb-doc-code-bar">
+            <span class="pb-doc-code-lang">Linux</span>
+            <button
+              type="button"
+              class="pb-copy-btn"
+              data-copy-text="sha256sum -c SHA256SUMS.txt --ignore-missing"
+              aria-label="Copy Linux SHA-256 command"
+            >
+              Copy
+            </button>
+          </div>
+          <pre><code>sha256sum -c SHA256SUMS.txt --ignore-missing</code></pre>
         </div>
-        <div>
-          <div class="font-mono text-xs font-semibold text-[var(--accent)]">WINDOWS (POWERSHELL)</div>
-          <pre class="pb-code-block mt-1.5"><code>Get-FileHash .\peerbolt-windows-x64.zip -Algorithm SHA256</code></pre>
+
+        <div class="pb-doc-code m-0">
+          <div class="pb-doc-code-bar">
+            <span class="pb-doc-code-lang">Windows (PowerShell)</span>
+            <button
+              type="button"
+              class="pb-copy-btn"
+              data-copy-text="Get-FileHash .\peerbolt-windows-x64.zip -Algorithm SHA256"
+              aria-label="Copy Windows PowerShell hash command"
+            >
+              Copy
+            </button>
+          </div>
+          <pre><code>Get-FileHash .\peerbolt-windows-x64.zip -Algorithm SHA256</code></pre>
         </div>
-        <div>
-          <div class="font-mono text-xs font-semibold text-[var(--accent)]">MACOS</div>
-          <pre class="pb-code-block mt-1.5"><code>shasum -a 256 peerbolt-macos-arm64.zip</code></pre>
+
+        <div class="pb-doc-code m-0">
+          <div class="pb-doc-code-bar">
+            <span class="pb-doc-code-lang">macOS</span>
+            <button
+              type="button"
+              class="pb-copy-btn"
+              data-copy-text="shasum -a 256 -c SHA256SUMS.txt --ignore-missing"
+              aria-label="Copy macOS SHA-256 command"
+            >
+              Copy
+            </button>
+          </div>
+          <pre><code>shasum -a 256 -c SHA256SUMS.txt --ignore-missing</code></pre>
         </div>
       </div>
     </section>
@@ -122,9 +217,22 @@ const sha256Text = osOrder
         <p class="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
           Google Play and F-Droid distribution packages are prepared alongside GitHub Releases. Packagers (F-Droid, Flatpak, Debian, Arch) can strip optional update checks and anonymous stats completely at compile time:
         </p>
-        <pre class="pb-code-block mt-3"><code>flutter build apk --release \
+        <div class="pb-doc-code mt-3">
+          <div class="pb-doc-code-bar">
+            <span class="pb-doc-code-lang">bash (packager kill switch)</span>
+            <button
+              type="button"
+              class="pb-copy-btn"
+              data-copy-text="flutter build apk --release --dart-define=DISABLE_TELEMETRY=true --dart-define=DISABLE_UPDATE_CHECK=true"
+              aria-label="Copy packager compile-time kill switch command"
+            >
+              Copy
+            </button>
+          </div>
+          <pre><code>flutter build apk --release \
   --dart-define=DISABLE_TELEMETRY=true \
   --dart-define=DISABLE_UPDATE_CHECK=true</code></pre>
+        </div>
       </div>
 
       <div class="pb-card p-6">
@@ -134,7 +242,8 @@ const sha256Text = osOrder
         </p>
         <div class="mt-4 flex flex-wrap gap-2.5">
           <a href="/updates.json" class="pb-btn-secondary text-sm">Inspect updates.json</a>
-          <a href={`${SITE.repoUrl}/blob/main/docs/CLI.md`} target="_blank" rel="noopener noreferrer" class="pb-btn-secondary text-sm">CLI Reference</a>
+          <a href="/docs/cli" class="pb-btn-secondary text-sm">CLI Reference</a>
+          <a href="/docs/build" class="pb-btn-secondary text-sm">Build &amp; Packaging</a>
         </div>
       </div>
     </section>

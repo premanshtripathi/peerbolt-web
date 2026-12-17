@@ -1,3 +1,6 @@
+# PeerBolt ([https://peerbolt.premansh.in](https://peerbolt.premansh.in))
+# AI / LLM discovery: [https://peerbolt.premansh.in/llms.txt](https://peerbolt.premansh.in/llms.txt) and /llms-full.txt
+
 User-agent: *
 Allow: /
 Disallow: /api/
@@ -6,7 +9,15 @@ User-agent: Googlebot
 Allow: /
 Disallow: /api/
 
+User-agent: Google-Extended
+Allow: /
+Disallow: /api/
+
 User-agent: Bingbot
+Allow: /
+Disallow: /api/
+
+User-agent: Applebot
 Allow: /
 Disallow: /api/
 
@@ -14,7 +25,19 @@ User-agent: OAI-SearchBot
 Allow: /
 Disallow: /api/
 
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /api/
+
 User-agent: GPTBot
+Allow: /
+Disallow: /api/
+
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /api/
+
+User-agent: Claude-User
 Allow: /
 Disallow: /api/
 
@@ -26,4 +49,4 @@ User-agent: PerplexityBot
 Allow: /
 Disallow: /api/
 
-Sitemap: https://peerbolt.premansh.in/sitemap-index.xml
+Sitemap: [https://peerbolt.premansh.in/sitemap-index.xml](https://peerbolt.premansh.in/sitemap-index.xml)

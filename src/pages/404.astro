@@ -5,7 +5,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 ---
 
-<BaseLayout title="Page Not Found" canonicalPath="/404">
+<BaseLayout title="Page Not Found" canonicalPath="/404" noindex={true}>
   <section class="mx-auto max-w-2xl px-4 py-24 text-center sm:px-6">
     <span class="pb-badge font-mono">HTTP 404</span>
     <h1 class="mt-4 text-3xl font-extrabold tracking-tight text-[var(--text-primary)]">
@@ -16,7 +16,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     </p>
     <div class="mt-8 flex justify-center gap-3">
       <a href="/" class="pb-btn-primary">Back to Home</a>
-      <a href="/downloads" class="pb-btn-secondary">Downloads</a>
+      <a href="/docs" class="pb-btn-secondary">Browse Docs</a>
     </div>
   </section>
 </BaseLayout>

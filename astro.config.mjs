@@ -6,13 +6,20 @@ import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 
 const siteUrl = process.env.PUBLIC_SITE_URL || 'https://peerbolt.premansh.in';
+const buildDate = new Date().toISOString();
 
 export default defineConfig({
   site: siteUrl,
   output: 'static',
   trailingSlash: 'never',
   compressHTML: true,
-  integrations: [sitemap()],
+  integrations: [
+    sitemap({
+      serialize(item) {
+        return { ...item, lastmod: buildDate };
+      },
+    }),
+  ],
   build: {
     inlineStylesheets: 'never',
   },

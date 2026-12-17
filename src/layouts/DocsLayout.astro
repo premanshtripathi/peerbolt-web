@@ -1,0 +1,213 @@
+---
+// Copyright (C) 2026 Premansh Tripathi
+// SPDX-License-Identifier: GPL-3.0-only
+
+import BaseLayout from './BaseLayout.astro';
+import type { TocItem } from '../lib/markdown';
+
+export interface Props {
+  title: string;
+  description: string;
+  canonicalPath: string;
+  eyebrow?: string;
+  rawMarkdownHref?: string;
+  rawMarkdownLabel?: string;
+  toc?: readonly TocItem[];
+  prev?: { readonly label: string; readonly href: string };
+  next?: { readonly label: string; readonly href: string };
+  ogType?: 'website' | 'article';
+  jsonLd?: Record<string, unknown> | readonly Record<string, unknown>[];
+}
+
+const {
+  title,
+  description,
+  canonicalPath,
+  eyebrow = 'Documentation',
+  rawMarkdownHref,
+  rawMarkdownLabel = 'Raw Markdown (.md)',
+  toc = [],
+  prev,
+  next,
+  ogType = 'article',
+  jsonLd,
+} = Astro.props;
+
+const DOC_NAV = [
+  {
+    group: 'Guides',
+    items: [
+      { label: 'Docs Hub', href: '/docs' },
+      { label: 'Getting Started', href: '/docs/getting-started' },
+      { label: 'Troubleshooting & Ports', href: '/docs/troubleshooting' },
+    ],
+  },
+  {
+    group: 'Engineering Specs',
+    items: [
+      { label: 'Architecture & Protocol v1', href: '/architecture' },
+      { label: 'CLI Reference', href: '/docs/cli' },
+      { label: 'Build & Packaging', href: '/docs/build' },
+      { label: 'Benchmarks', href: '/benchmarks' },
+    ],
+  },
+  {
+    group: 'Trust & Legal',
+    items: [
+      { label: 'Security & Threat Model', href: '/security' },
+      { label: 'Privacy Policy', href: '/privacy' },
+      { label: 'GPLv3 & Non-Exclusive CLA', href: '/license' },
+    ],
+  },
+] as const;
+---
+
+<BaseLayout title={title} description={description} canonicalPath={canonicalPath} ogType={ogType} jsonLd={jsonLd}>
+  <div class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:grid lg:grid-cols-[230px_minmax(0,1fr)] lg:gap-10 xl:grid-cols-[230px_minmax(0,1fr)_220px]">
+    <!-- Left Docs Navigation (Desktop Sidebar) -->
+    <aside aria-label="Documentation sections" class="hidden lg:block">
+      <div class="sticky top-24 space-y-6">
+        {DOC_NAV.map((section) => (
+          <div>
+            <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+              {section.group}
+            </div>
+            <ul class="mt-2 space-y-1 text-sm">
+              {section.items.map((item) => {
+                const isActive = canonicalPath === item.href;
+                return (
+                  <li>
+                    <a
+                      href={item.href}
+                      aria-current={isActive ? 'page' : undefined}
+                      class={
+                        isActive
+                          ? 'block rounded-lg bg-[var(--accent-soft)] px-3 py-1.5 font-semibold text-[var(--accent)]'
+                          : 'block rounded-lg px-3 py-1.5 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
+                      }
+                    >
+                      {item.label}
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </aside>
+
+    <!-- Main Document Column -->
+    <div class="min-w-0">
+      <!-- Mobile Docs Navigation + ToC Drawer -->
+      <div class="mb-6 flex flex-col gap-3 lg:hidden">
+        <details class="pb-card p-3.5 text-sm">
+          <summary class="cursor-pointer font-semibold text-[var(--text-primary)]">
+            Browse Documentation Sections
+          </summary>
+          <div class="mt-3 space-y-3 border-t border-[var(--border-subtle)] pt-3">
+            {DOC_NAV.map((section) => (
+              <div>
+                <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                  {section.group}
+                </div>
+                <ul class="mt-1.5 space-y-1">
+                  {section.items.map((item) => (
+                    <li>
+                      <a
+                        href={item.href}
+                        class={
+                          canonicalPath === item.href
+                            ? 'block rounded px-2 py-1 font-semibold text-[var(--accent)]'
+                            : 'block rounded px-2 py-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }
+                      >
+                        {item.label}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </details>
+
+        {toc.length > 0 && (
+          <details class="pb-card p-3.5 text-sm xl:hidden">
+            <summary class="cursor-pointer font-semibold text-[var(--text-primary)]">
+              On This Page ({toc.length} sections)
+            </summary>
+            <ul class="mt-3 space-y-1.5 border-t border-[var(--border-subtle)] pt-3 text-xs">
+              {toc.map((item) => (
+                <li class={item.depth === 3 ? 'pl-3' : ''}>
+                  <a href={`#${item.id}`} class="text-[var(--text-secondary)] hover:text-[var(--accent)]">
+                    {item.text}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </div>
+
+      <header class="mb-8 border-b border-[var(--border-subtle)] pb-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <span class="pb-badge font-mono">{eyebrow}</span>
+          {rawMarkdownHref && (
+            <a href={rawMarkdownHref} class="pb-btn-secondary py-1.5 text-xs">
+              {rawMarkdownLabel}
+            </a>
+          )}
+        </div>
+        <h1 class="mt-4 text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-4xl">
+          {title}
+        </h1>
+        <p class="mt-3 text-base leading-relaxed text-[var(--text-secondary)]">{description}</p>
+      </header>
+
+      <slot />
+
+      {(prev || next) && (
+        <nav aria-label="Adjacent documentation pages" class="mt-14 grid gap-4 border-t border-[var(--border-subtle)] pt-8 sm:grid-cols-2">
+          {prev ? (
+            <a href={prev.href} class="pb-card block p-4">
+              <div class="font-mono text-xs text-[var(--text-secondary)]">Previous</div>
+              <div class="mt-1 font-semibold text-[var(--text-primary)]">{prev.label}</div>
+            </a>
+          ) : (
+            <div />
+          )}
+          {next && (
+            <a href={next.href} class="pb-card block p-4 text-right">
+              <div class="font-mono text-xs text-[var(--text-secondary)]">Next</div>
+              <div class="mt-1 font-semibold text-[var(--text-primary)]">{next.label}</div>
+            </a>
+          )}
+        </nav>
+      )}
+    </div>
+
+    <!-- Right Sticky Table of Contents (Desktop XL) -->
+    <aside aria-label="On this page" class="hidden xl:block">
+      {toc.length > 0 && (
+        <div class="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto pr-1">
+          <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+            On This Page
+          </div>
+          <ul class="mt-3 space-y-1.5 border-l border-[var(--border-subtle)] pl-3 text-xs">
+            {toc.map((item) => (
+              <li class={item.depth === 3 ? 'pl-2.5' : ''}>
+                <a
+                  href={`#${item.id}`}
+                  class="block py-0.5 text-[var(--text-secondary)] transition-colors hover:text-[var(--accent)]"
+                >
+                  {item.text}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </aside>
+  </div>
+</BaseLayout>

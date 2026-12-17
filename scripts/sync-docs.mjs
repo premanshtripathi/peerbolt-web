@@ -1,14 +1,17 @@
 // Copyright (C) 2026 Premansh Tripathi
 // SPDX-License-Identifier: GPL-3.0-only
+// @ts-check
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const peerboltRepo = path.resolve(root, process.env.PEERBOLT_REPO_PATH || '../peerbolt');
 const outDir = path.join(root, 'src', 'docs-synced');
 
+/** @type {readonly [string, string][]} */
 const FILES = [
   ['docs/PRIVACY.md', 'PRIVACY.md'],
   ['docs/SECURITY_MODEL.md', 'SECURITY_MODEL.md'],
@@ -37,3 +40,6 @@ for (const [srcRel, dstName] of FILES) {
 }
 
 console.log(`[sync-docs] Synced ${FILES.length} authoritative files -> src/docs-synced/`);
+execFileSync(process.execPath, [path.join(root, 'scripts', 'generate-llms.mjs')], {
+  stdio: 'inherit',
+});

@@ -2,10 +2,11 @@
 
 > Offline-first, end-to-end encrypted, high-throughput cross-platform LAN file and clipboard sharing built with a pure-Rust engine and Flutter client for Android, Linux, Windows, and macOS.
 
-- Website: https://peerbolt.premansh.in
-- Source Code: https://github.com/premanshtripathi/peerbolt
+- Website: [https://peerbolt.premansh.in](https://peerbolt.premansh.in)
+- Source Code: [https://github.com/premanshtripathi/peerbolt](https://github.com/premanshtripathi/peerbolt)
+- Current Release: 0.0.1-dev (pre-release)
 - License: GNU General Public License v3.0 (GPL-3.0-only) with Non-Exclusive CLA
-- Author: Premansh Tripathi (https://premansh.in)
+- Author: Premansh Tripathi ([https://premansh.in](https://premansh.in))
 
 ## Core Facts
 - Transport: Direct P2P over Wi-Fi LAN, Hotspot, Ethernet, or USB Tethering (TCP 41330, UDP 41318, mDNS 5353). Zero cloud relay servers and zero user accounts.
@@ -13,11 +14,35 @@
 - Storage & Safety: Fail-closed 4-OS hardware keywrap (Android Keystore, Windows DPAPI, macOS Keychain, Linux Secret Service libsecret), Android SAF zero-copy I/O, cap-std path-traversal defense, PBJ1 CRC32C crash-safe resumption, and bounded Zstd decompression (4 MiB window cap).
 - Privacy: Zero required data collection; optional anonymous stats are OFF by default (7 coarse buckets only) and removable at compile time (`DISABLE_TELEMETRY=true`, Cargo `disable-telemetry`).
 
-## Key Pages
-- Downloads & Checksums: https://peerbolt.premansh.in/downloads
-- Architecture & Wire Protocol: https://peerbolt.premansh.in/architecture
-- Benchmarks: https://peerbolt.premansh.in/benchmarks
-- Comparison (vs LocalSend, Quick Share, PairDrop): https://peerbolt.premansh.in/compare
-- Security Model: https://peerbolt.premansh.in/security
-- Privacy Policy: https://peerbolt.premansh.in/privacy
-- Full Technical Context: https://peerbolt.premansh.in/llms-full.txt
+## Web Pages
+- Home: [https://peerbolt.premansh.in/](https://peerbolt.premansh.in/)
+- Downloads & Checksums: [https://peerbolt.premansh.in/downloads](https://peerbolt.premansh.in/downloads)
+- Documentation Hub: [https://peerbolt.premansh.in/docs](https://peerbolt.premansh.in/docs)
+- Quick Start Guide: [https://peerbolt.premansh.in/docs/getting-started](https://peerbolt.premansh.in/docs/getting-started)
+- Troubleshooting & Ports: [https://peerbolt.premansh.in/docs/troubleshooting](https://peerbolt.premansh.in/docs/troubleshooting)
+- Architecture & Wire Protocol v1: [https://peerbolt.premansh.in/architecture](https://peerbolt.premansh.in/architecture)
+- CLI Reference: [https://peerbolt.premansh.in/docs/cli](https://peerbolt.premansh.in/docs/cli)
+- Build, Packaging & Kill Switches: [https://peerbolt.premansh.in/docs/build](https://peerbolt.premansh.in/docs/build)
+- Benchmarks: [https://peerbolt.premansh.in/benchmarks](https://peerbolt.premansh.in/benchmarks)
+- Comparison (vs LocalSend, Quick Share, PairDrop): [https://peerbolt.premansh.in/compare](https://peerbolt.premansh.in/compare)
+- Security Policy & Threat Model: [https://peerbolt.premansh.in/security](https://peerbolt.premansh.in/security)
+- Privacy Policy: [https://peerbolt.premansh.in/privacy](https://peerbolt.premansh.in/privacy)
+- License (GPLv3 & CLA): [https://peerbolt.premansh.in/license](https://peerbolt.premansh.in/license)
+- Install Guides:
+  - Android: [https://peerbolt.premansh.in/install/android](https://peerbolt.premansh.in/install/android)
+  - Linux: [https://peerbolt.premansh.in/install/linux](https://peerbolt.premansh.in/install/linux)
+  - Windows: [https://peerbolt.premansh.in/install/windows](https://peerbolt.premansh.in/install/windows)
+  - macOS: [https://peerbolt.premansh.in/install/macos](https://peerbolt.premansh.in/install/macos)
+
+## Machine-Readable & Raw Markdown Endpoints
+- Full Technical Reference: [https://peerbolt.premansh.in/llms-full.txt](https://peerbolt.premansh.in/llms-full.txt)
+- Wire Protocol Schema (JSON): [https://peerbolt.premansh.in/protocol.json](https://peerbolt.premansh.in/protocol.json)
+- Signed Update Manifest: [https://peerbolt.premansh.in/updates.json](https://peerbolt.premansh.in/updates.json)
+- RFC 9116 Security Contact: [https://peerbolt.premansh.in/.well-known/security.txt](https://peerbolt.premansh.in/.well-known/security.txt)
+- Raw Architecture Spec: [https://peerbolt.premansh.in/docs/architecture.md](https://peerbolt.premansh.in/docs/architecture.md)
+- Raw Wire Protocol v1 Spec: [https://peerbolt.premansh.in/docs/protocol.md](https://peerbolt.premansh.in/docs/protocol.md)
+- Raw CLI Reference: [https://peerbolt.premansh.in/docs/cli.md](https://peerbolt.premansh.in/docs/cli.md)
+- Raw Build & Packager Guide: [https://peerbolt.premansh.in/docs/build.md](https://peerbolt.premansh.in/docs/build.md)
+- Raw Security Model: [https://peerbolt.premansh.in/docs/security-model.md](https://peerbolt.premansh.in/docs/security-model.md)
+- Raw Privacy Policy: [https://peerbolt.premansh.in/docs/privacy.md](https://peerbolt.premansh.in/docs/privacy.md)
+- Verbatim GPLv3 License: [https://peerbolt.premansh.in/LICENSE.txt](https://peerbolt.premansh.in/LICENSE.txt)

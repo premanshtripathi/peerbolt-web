@@ -1,10 +1,21 @@
 // Copyright (C) 2026 Premansh Tripathi
 // SPDX-License-Identifier: GPL-3.0-only
 
-import { MAX_STATS_BODY_BYTES, utcDayString, validateStatsPayload } from './stats.ts';
+import {
+  MAX_STATS_BODY_BYTES,
+  retentionCutoffDay,
+  utcDayString,
+  validateStatsPayload,
+} from './stats.ts';
+
+export interface CoarseRateLimiter {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
+}
 
 export interface Env {
   readonly STATS_DB: D1Database;
+  /** Optional zero-IP Workers Rate Limiting binding (global budget circuit breaker). */
+  readonly STATS_RATE_LIMITER?: CoarseRateLimiter;
 }
 
 const BASE_SECURITY_HEADERS: Readonly<Record<string, string>> = {
@@ -14,7 +25,10 @@ const BASE_SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'Strict-Transport-Security': 'max-age=63072000; includeSubDomains; preload',
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
+  'Cross-Origin-Resource-Policy': 'same-origin',
   'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy':
+    'camera=(), microphone=(), geolocation=(), usb=(), serial=(), hid=(), bluetooth=(), payment=(), browsing-topics=()',
 };
 
 const UPSERT_DAILY_STATS_SQL = `INSERT INTO daily_stats_v1
@@ -22,6 +36,8 @@ const UPSERT_DAILY_STATS_SQL = `INSERT INTO daily_stats_v1
 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1)
 ON CONFLICT (day_utc, app_ver, os, event, error_code, transport, size_bucket, speed_bucket)
 DO UPDATE SET count = count + 1;`;
+
+const PRUNE_OLD_STATS_SQL = `DELETE FROM daily_stats_v1 WHERE day_utc < ?1;`;
 
 function logInternalError(event: string, route: string, err: unknown): void {
   const errorName = err instanceof Error ? err.name : 'UnknownError';
@@ -116,7 +132,6 @@ async function readBoundedBody(
 async function handleApiRequest(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
 
-  // Health check (never reads client IP or User-Agent)
   if (url.pathname === '/api/v1/health') {
     if (request.method === 'HEAD') {
       return new Response(null, { status: 200, headers: buildHeaders() });
@@ -164,6 +179,15 @@ async function handleApiRequest(request: Request, env: Env): Promise<Response> {
   }
 
   const ev = validation.data;
+
+  // Optional zero-IP global/OS circuit breaker (per-IP limiting is enforced by Cloudflare Edge WAF).
+  if (env.STATS_RATE_LIMITER) {
+    const verdict = await env.STATS_RATE_LIMITER.limit({ key: `stats-v1:${ev.os}` });
+    if (!verdict.success) {
+      return jsonResponse({ error: 'rate_limited' }, 429, { 'Retry-After': '60' });
+    }
+  }
+
   const dayUtc = utcDayString();
 
   try {
@@ -194,6 +218,15 @@ export default {
     } catch (err) {
       logInternalError('unhandled_worker_exception', '/api', err);
       return jsonResponse({ error: 'internal_error' }, 500);
+    }
+  },
+
+  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    const cutoff = retentionCutoffDay();
+    try {
+      await env.STATS_DB.prepare(PRUNE_OLD_STATS_SQL).bind(cutoff).run();
+    } catch (err) {
+      logInternalError('d1_prune_failed', 'cron:weekly', err);
     }
   },
 };

@@ -7,53 +7,49 @@ import LanVisualizer from '../components/LanVisualizer.astro';
 import { SITE } from '../config/site';
 import releases from '../data/releases.json';
 
-const features = [
-  {
-    tag: 'CRYPTOGRAPHY',
-    title: 'Noise_XX E2EE & Commit-Before-Reveal SAS',
-    body: 'Mutual X25519 authentication with AES-256-GCM or ChaCha20-Poly1305 AEAD. Dialers commit to their nonce before seeing the responder nonce—blocking offline SAS grinding.',
-  },
-  {
-    tag: 'THROUGHPUT',
-    title: 'Dual-Lane Multi-Stream Rust Pipeline',
-    body: 'Large files (>= 1 MiB) stream in 8 MiB positional segments across adaptive parallel TCP streams; small files pack into 8–12 MiB blocks with zero tar archive overhead.',
-  },
+const secondaryFeatures = [
   {
     tag: 'IDENTITY SAFETY',
     title: 'Fail-Closed 4-OS Hardware Keywrap',
-    body: 'Long-term device keys are sealed with Android Keystore, Windows DPAPI, macOS Keychain, or Linux libsecret. Startup fails closed rather than silently writing plaintext keys.',
+    body: 'Device keys are sealed with Android Keystore, Windows DPAPI, macOS Keychain, or Linux libsecret. Startup fails closed rather than silently writing plaintext keys.',
+    icon: 'M12 2L4 5v6c0 5.25 3.4 10.15 8 11.5 4.6-1.35 8-6.25 8-11.5V5l-8-3Z',
   },
   {
     tag: 'RELIABILITY',
     title: 'Crash-Safe PBJ1 Resumption',
-    body: 'An append-only versioned journal with 57-byte CRC32C records tracks verified segments. Interrupted multi-gigabyte transfers resume from the last committed chunk.',
+    body: 'Append-only versioned journal with 57-byte hardware CRC32C records tracks verified 8 MiB segments so dropped multi-GB transfers resume cleanly.',
+    icon: 'M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5',
   },
   {
     tag: 'ANDROID',
-    title: 'Scoped Storage Zero-Copy I/O & 16 KB ELF',
-    body: 'Native Kotlin bridges detach raw file descriptors directly into Rust for SAF folders with automatic Download/PeerBolt pre-creation and 16 KB page alignment for arm64-v8a.',
+    title: 'SAF Zero-Copy I/O & 16 KB ELF',
+    body: 'Native Kotlin bridges detach raw file descriptors directly into Rust for Scoped Storage with automatic Download/PeerBolt setup and 16 KB page alignment.',
+    icon: 'M5 17h14M7 7l10 10M17 7L7 17',
   },
   {
     tag: 'PRIVACY',
-    title: 'Zero Accounts, Zero Relays, Kill-Switch Ready',
-    body: 'Core transfers never touch the internet. Optional anonymous stats are OFF by default (7 coarse buckets only) and can be stripped at compile time for F-Droid or Linux distros.',
+    title: 'Zero Accounts & Compile-Time Kill Switch',
+    body: 'Core transfers never touch the internet. Optional anonymous stats are OFF by default (7 coarse buckets) and can be stripped at compile time for F-Droid or distros.',
+    icon: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm0-11C6.5 4 2 8 2 12s4.5 8 10 8 10-4 10-8-4.5-8-10-8Z',
   },
 ] as const;
 
 const faqs = [
   {
     q: 'Does PeerBolt require internet access or an account?',
-    a: 'No. Discovery and file transfers happen strictly over your local Wi-Fi, hotspot, Ethernet, or USB tether. Zero accounts, zero cloud relay servers, and zero file metadata ever leave your LAN.',
+    a: 'No. Discovery and file transfers run strictly over local Wi-Fi, hotspot, Ethernet, or USB tether. Zero accounts, zero cloud relays, and zero filenames ever leave your LAN.',
   },
   {
-    q: 'How does PeerBolt prevent man-in-the-middle attacks on shared Wi-Fi?',
-    a: 'Every connection runs a Noise_XX handshake bound to a 64-byte PBH1 prologue and displays a commit-before-reveal 6-digit / 4-word SAS (or single-use QR URI). Once paired, any key change triggers a hard warning and blocks silent auto-accept.',
+    q: 'How does PeerBolt block man-in-the-middle attacks on shared Wi-Fi?',
+    a: 'Every session runs a Noise_XX handshake bound to a 64-byte PBH1 prologue and verifies a commit-before-reveal 6-digit / 4-word SAS (or single-use QR URI). Key changes trigger a hard warning.',
   },
   {
     q: 'Why GPL-3.0-only with a Non-Exclusive CLA?',
-    a: 'GPLv3 guarantees PeerBolt remains auditable free software for everyone. The non-exclusive CLA lets contributors keep full ownership of their code while allowing distribution on app stores with stricter terms.',
+    a: 'GPLv3 guarantees PeerBolt stays auditable free software for everyone. The non-exclusive CLA lets contributors keep full ownership while permitting distribution through app stores.',
   },
 ] as const;
+
+const osList = ['android', 'linux', 'windows', 'macos'] as const;
 
 const softwareJsonLd = {
   '@context': 'https://schema.org',
@@ -63,8 +59,19 @@ const softwareJsonLd = {
   operatingSystem: 'Android, Linux, Windows, macOS',
   softwareVersion: releases.version,
   license: 'https://www.gnu.org/licenses/gpl-3.0.en.html',
-  url: SITE.siteUrl,
+  url: `${SITE.siteUrl}/`,
   downloadUrl: `${SITE.siteUrl}/downloads`,
+  softwareHelp: `${SITE.siteUrl}/docs`,
+  image: `${SITE.siteUrl}/og-image.png`,
+  codeRepository: SITE.repoUrl,
+  programmingLanguage: ['Rust', 'Dart'],
+  featureList: [
+    'Noise_XX and Noise_NNpsk0 end-to-end encryption',
+    'Commit-before-reveal 6-digit and 4-word BIP-39 SAS',
+    'Dual-lane parallel TCP streaming and PACK_BLOCK small-file packing',
+    'Crash-safe PBJ1 CRC32C segment resumption',
+    'Fail-closed 4-OS hardware keywrap',
+  ],
   description: SITE.description,
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
   author: {
@@ -87,23 +94,29 @@ const faqJsonLd = {
 ---
 
 <BaseLayout title={SITE.name} canonicalPath="/" jsonLd={[softwareJsonLd, faqJsonLd]}>
-  <section class="pb-dot-grid border-b border-[var(--border-subtle)]">
-    <div class="mx-auto grid max-w-6xl items-center gap-10 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:py-22">
+  <!-- Hero -->
+  <section class="pb-hero-backdrop border-b border-[var(--border-subtle)]">
+    <div class="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:py-20">
       <div class="lg:col-span-6">
-        <span class="pb-badge">v1 Wire Protocol · Pure Rust Core · GPL-3.0-only</span>
+        <span class="pb-badge font-mono">v1 Wire Protocol · 9-Crate Rust Core · GPL-3.0-only</span>
         <h1 class="mt-5 text-4xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-5xl">
           Full-speed LAN file sharing, built like systems software.
         </h1>
         <p class="mt-5 text-lg leading-relaxed text-[var(--text-secondary)]">
-          Move gigabyte videos, nested project folders, and clipboard items directly between Android, Linux, Windows, and macOS—end-to-end encrypted with Noise_XX and verified with BLAKE3.
+          Move multi-gigabyte videos, deep codebases, and clipboard items directly between Android, Linux, Windows, and macOS—end-to-end encrypted with Noise_XX and verified with BLAKE3.
         </p>
 
         <div class="mt-8 flex flex-wrap gap-3">
-          <a href="/downloads" data-hero-download class="pb-btn-primary">
+          <a
+            href="/downloads"
+            data-hero-download
+            data-macos-status={releases.artifacts.macos.status}
+            class="pb-btn-primary"
+          >
             Download PeerBolt ({releases.version})
           </a>
-          <a href="/architecture" class="pb-btn-secondary">
-            Explore Architecture
+          <a href="/docs" class="pb-btn-secondary">
+            Read the Docs
           </a>
         </div>
 
@@ -122,76 +135,141 @@ const faqJsonLd = {
   <section class="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
     <div class="mx-auto grid max-w-6xl grid-cols-2 gap-6 px-4 py-8 sm:px-6 md:grid-cols-4">
       <div>
-        <div class="font-mono text-2xl font-extrabold text-[var(--text-primary)]">4.76 GB/s</div>
+        <div class="font-mono text-2xl font-extrabold text-[var(--text-primary)] tabular-nums">4.76 GB/s</div>
         <div class="mt-1 text-xs text-[var(--text-secondary)]">BLAKE3 subtree hashing (local micro-bench)</div>
       </div>
       <div>
-        <div class="font-mono text-2xl font-extrabold text-[var(--text-primary)]">14,153 /s</div>
-        <div class="mt-1 text-xs text-[var(--text-secondary)]">Small-file packed throughput (loopback B4)</div>
+        <div class="font-mono text-2xl font-extrabold text-[var(--text-primary)] tabular-nums">14,153 /s</div>
+        <div class="mt-1 text-xs text-[var(--text-secondary)]">Small-file packed stream (loopback B4)</div>
       </div>
       <div>
-        <div class="font-mono text-2xl font-extrabold text-[var(--text-primary)]">4 OSes</div>
-        <div class="mt-1 text-xs text-[var(--text-secondary)]">Fail-closed Keystore, DPAPI, Keychain, libsecret</div>
+        <div class="font-mono text-2xl font-extrabold text-[var(--text-primary)] tabular-nums">4 OSes</div>
+        <div class="mt-1 text-xs text-[var(--text-secondary)]">Keystore, DPAPI, Keychain, libsecret</div>
       </div>
       <div>
-        <div class="font-mono text-2xl font-extrabold text-[var(--text-primary)]">422 Tests</div>
-        <div class="mt-1 text-xs text-[var(--text-secondary)]">263 Rust chaos/fuzz/wire + 159 Flutter tests</div>
+        <div class="font-mono text-2xl font-extrabold text-[var(--text-primary)] tabular-nums">422 Tests</div>
+        <div class="mt-1 text-xs text-[var(--text-secondary)]">263 Rust chaos/fuzz/wire + 159 Flutter</div>
       </div>
     </div>
   </section>
 
-  <!-- Bento Feature Grid -->
+  <!-- Asymmetric Systems Architecture Showcase -->
   <section class="mx-auto max-w-6xl px-4 py-16 sm:px-6">
     <div class="max-w-2xl">
       <h2 class="text-2xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-3xl">
         Engineered for hostile Wi-Fi and giant folders
       </h2>
       <p class="mt-3 text-[var(--text-secondary)]">
-        Every boundary—wire framing, compression window memory, path sanitization, and OS key storage—is enforced in a 9-crate Rust core before bytes ever touch disk.
+        Every boundary—wire framing, 4 MiB Zstd window caps, <code class="font-mono">cap-std</code> path isolation, and hardware key storage—is enforced in Rust before a single byte lands on disk.
       </p>
     </div>
 
-    <div class="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-      {features.map((feat) => (
-        <article class="pb-card p-6">
-          <div class="font-mono text-xs font-semibold tracking-wider text-[var(--accent)]">{feat.tag}</div>
-          <h3 class="mt-2.5 text-lg font-bold text-[var(--text-primary)]">{feat.title}</h3>
-          <p class="mt-2.5 text-sm leading-relaxed text-[var(--text-secondary)]">{feat.body}</p>
+    <!-- Top Featured Bento Row (2 Primary Differentiators + Live CLI Proof) -->
+    <div class="mt-10 grid gap-5 lg:grid-cols-12">
+      <article class="pb-card flex flex-col justify-between p-6 lg:col-span-7">
+        <div>
+          <span class="pb-badge font-mono">CRYPTOGRAPHY &amp; DUAL-LANE PIPELINE</span>
+          <h3 class="mt-3 text-xl font-bold text-[var(--text-primary)]">
+            Commit-Before-Reveal Noise_XX + Parallel Multi-Stream I/O
+          </h3>
+          <p class="mt-2.5 text-sm leading-relaxed text-[var(--text-secondary)]">
+            Dialers commit to their static public key and nonce inside the 64-byte <code class="font-mono">PBH1</code> hello before seeing the responder's nonce—making offline SAS grinding mathematically impossible. Once verified, large files (&ge; 1 MiB) stripe across adaptive parallel <code class="font-mono">Noise_NNpsk0</code> TCP streams while small files pack into 8–12 MiB <code class="font-mono">PACK_BLOCK</code> frames with zero <code class="font-mono">.tar</code> staging.
+          </p>
+        </div>
+        <div class="mt-5 flex flex-wrap gap-3 text-xs font-mono">
+          <a href="/architecture" class="text-[var(--accent)] underline">Inspect Wire Protocol v1 &rarr;</a>
+          <a href="/benchmarks" class="text-[var(--accent)] underline">View Benchmarks &rarr;</a>
+        </div>
+      </article>
+
+      <div class="pb-card flex flex-col justify-between overflow-hidden lg:col-span-5">
+        <div class="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-2.5 font-mono text-xs">
+          <span class="font-semibold text-[var(--text-primary)]">peerbolt-cli · reproducible bench</span>
+          <button
+            type="button"
+            class="pb-copy-btn"
+            data-copy-text="peerbolt bench -l 128 -s 500 -c 4"
+            aria-label="Copy benchmark command"
+          >
+            Copy
+          </button>
+        </div>
+        <pre class="pb-code-block m-0 flex-1 rounded-none border-0"><code>$ peerbolt bench -l 128 -s 500 -c 4
+[B2] BLAKE3 subtree  : 4.76 GB/s
+[B2] Noise AEAD Ring : 1.73 GB/s
+[B3] 128 MiB x4 TCP  : 1,801 MB/s (0.07s)
+[B4] 500 small files : 14,153 files/s (0.04s)</code></pre>
+      </div>
+    </div>
+
+    <!-- Secondary 4-Card Grid with Crisp Inline SVG Icons -->
+    <div class="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+      {secondaryFeatures.map((feat) => (
+        <article class="pb-card p-5">
+          <div class="flex items-center gap-2.5">
+            <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d={feat.icon} />
+              </svg>
+            </span>
+            <span class="font-mono text-[11px] font-semibold tracking-wider text-[var(--accent)]">{feat.tag}</span>
+          </div>
+          <h3 class="mt-3.5 text-base font-bold text-[var(--text-primary)]">{feat.title}</h3>
+          <p class="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">{feat.body}</p>
         </article>
       ))}
     </div>
   </section>
 
-  <!-- Quick OS & Checksum Strip -->
+  <!-- Verified Release Artifacts (All 4 OSes) -->
   <section class="mx-auto max-w-6xl px-4 pb-8 sm:px-6">
     <div class="pb-card p-6 sm:p-8">
       <div class="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 class="text-xl font-bold text-[var(--text-primary)]">Verified Release Artifacts ({releases.version})</h2>
           <p class="mt-1 text-sm text-[var(--text-secondary)]">
-            Every release ships with deterministic <code class="font-mono">SHA256SUMS.txt</code> hashes and per-OS setup guides.
+            Every build ships with deterministic <code class="font-mono">SHA256SUMS.txt</code> digests and OS-specific firewall &amp; keyring guides.
           </p>
         </div>
         <a href="/downloads" class="pb-btn-secondary text-sm">All Downloads &amp; Verification</a>
       </div>
 
-      <div class="mt-6 grid gap-3 sm:grid-cols-3">
-        {(['android', 'linux', 'windows'] as const).map((key) => {
+      <div class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {osList.map((key) => {
           const item = releases.artifacts[key];
+          const isReady = item.status === 'ready';
           return (
-            <div data-os-card={key} class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4">
-              <div class="flex items-center justify-between gap-2">
-                <span class="font-semibold text-[var(--text-primary)]">{item.label}</span>
-                <span data-os-badge hidden class="rounded bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent)]">
-                  Your OS
-                </span>
+            <div data-os-card={key} class="flex flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4">
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-semibold text-[var(--text-primary)]">{item.label}</span>
+                  <span data-os-badge hidden class="rounded bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent)]">
+                    Your OS
+                  </span>
+                </div>
+                <div class="mt-1 font-mono text-xs text-[var(--text-secondary)]">
+                  {isReady ? `${item.filename} · ${item.size}` : 'Apple Silicon build pending'}
+                </div>
               </div>
-              <div class="mt-1 font-mono text-xs text-[var(--text-secondary)]">{item.filename} · {item.size}</div>
+
               <div class="mt-3 flex items-center justify-between gap-2">
-                <code class="truncate font-mono text-[11px] text-[var(--text-muted)]">{item.sha256}</code>
-                <button type="button" class="pb-copy-btn shrink-0" data-copy-text={`${item.sha256}  ${item.filename}`}>
-                  Copy SHA
-                </button>
+                {isReady ? (
+                  <>
+                    <code class="truncate font-mono text-[11px] text-[var(--text-muted)]">{item.sha256}</code>
+                    <button
+                      type="button"
+                      class="pb-copy-btn shrink-0"
+                      data-copy-text={`${item.sha256}  ${item.filename}`}
+                      aria-label={`Copy ${item.label} SHA-256 checksum`}
+                    >
+                      Copy SHA
+                    </button>
+                  </>
+                ) : (
+                  <a href="/install/macos" class="text-xs font-semibold text-[var(--accent)] underline">
+                    macOS Build Guide &rarr;
+                  </a>
+                )}
               </div>
             </div>
           );

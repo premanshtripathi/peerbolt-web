@@ -2,43 +2,77 @@
 // Copyright (C) 2026 Premansh Tripathi
 // SPDX-License-Identifier: GPL-3.0-only
 
-import BaseLayout from '../layouts/BaseLayout.astro';
-import { renderSyncedMarkdown } from '../lib/markdown';
+import DocsLayout from '../layouts/DocsLayout.astro';
+import { renderSyncedMarkdown, type TocItem } from '../lib/markdown';
 import { SITE } from '../config/site';
 
-const architectureHtml = renderSyncedMarkdown('ARCHITECTURE.md');
-const protocolHtml = renderSyncedMarkdown('PROTOCOL.md');
+const archDoc = renderSyncedMarkdown('ARCHITECTURE.md', {
+  sourceDir: 'docs',
+  stripFirstH1: true,
+  headingOffset: 1,
+  idPrefix: 'arch',
+});
+
+const protoDoc = renderSyncedMarkdown('PROTOCOL.md', {
+  sourceDir: 'docs',
+  stripFirstH1: true,
+  headingOffset: 1,
+  idPrefix: 'proto',
+});
+
+const toc: TocItem[] = [
+  { id: 'architecture', text: 'Architecture Overview', depth: 2 },
+  ...archDoc.toc,
+  { id: 'protocol', text: 'Wire Protocol v1', depth: 2 },
+  ...protoDoc.toc,
+];
 
 const articleJsonLd = {
   '@context': 'https://schema.org',
   '@type': 'TechArticle',
   headline: 'PeerBolt Architecture & Wire Protocol v1 Specification',
-  author: { '@type': 'Person', name: SITE.authorName, url: SITE.authorUrl },
+  description:
+    'Single-source technical architecture and frozen v1 wire protocol specification synced directly from the PeerBolt Rust repository.',
+  dateModified: '2026-12-17',
+  publisher: { '@type': 'Person', '@id': `${SITE.authorUrl}/#person`, name: SITE.authorName },
+  author: {
+    '@type': 'Person',
+    '@id': `${SITE.authorUrl}/#person`,
+    name: SITE.authorName,
+    url: SITE.authorUrl,
+  },
   url: `${SITE.siteUrl}/architecture`,
 };
 ---
 
-<BaseLayout
+<DocsLayout
   title="Architecture & Wire Protocol v1"
-  description="Single-source technical architecture and frozen v1 wire protocol specification synced directly from the PeerBolt Rust repository."
+  description="Single-source 9-crate Rust engine architecture, Flutter native bridges, and the frozen v1 wire protocol specification synced directly from peerbolt/docs."
   canonicalPath="/architecture"
+  eyebrow="Synced Spec · Wire v1 Frozen"
+  rawMarkdownHref="/protocol.json"
+  rawMarkdownLabel="Machine-Readable protocol.json"
+  toc={toc}
+  prev={{ label: 'Troubleshooting & Ports', href: '/docs/troubleshooting' }}
+  next={{ label: 'CLI Reference', href: '/docs/cli' }}
   jsonLd={articleJsonLd}
 >
-  <section class="mx-auto max-w-4xl px-4 py-14 sm:px-6">
-    <div class="mb-8 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-5">
-      <div>
-        <span class="pb-badge font-mono">Synced from peerbolt/docs/</span>
-        <p class="mt-2 text-sm text-[var(--text-secondary)]">
-          Jump to: <a href="#architecture" class="text-[var(--accent)] underline">Architecture</a> · <a href="#protocol" class="text-[var(--accent)] underline">Wire Protocol v1</a>
-        </p>
-      </div>
-      <a href={`${SITE.repoUrl}/blob/main/docs/protocol.json`} target="_blank" rel="noopener noreferrer" class="pb-btn-secondary text-xs">
-        View protocol.json
-      </a>
-    </div>
+  <div class="mb-6 flex flex-wrap gap-2 text-xs">
+    <a href="/docs/architecture.md" class="pb-btn-secondary py-1.5 text-xs">Raw ARCHITECTURE.md</a>
+    <a href="/docs/protocol.md" class="pb-btn-secondary py-1.5 text-xs">Raw PROTOCOL.md</a>
+  </div>
 
-    <article id="architecture" class="pb-prose" set:html={architectureHtml} />
-    <hr class="my-14 border-[var(--border-subtle)]" />
-    <article id="protocol" class="pb-prose" set:html={protocolHtml} />
-  </section>
-</BaseLayout>
+  <article class="pb-prose">
+    <h2 id="architecture" class="pb-doc-heading">
+      <a class="pb-heading-anchor" href="#architecture" aria-label="Link to Architecture Overview">#</a>Architecture Overview
+    </h2>
+    <Fragment set:html={archDoc.html} />
+
+    <hr class="my-12 border-[var(--border-subtle)]" />
+
+    <h2 id="protocol" class="pb-doc-heading">
+      <a class="pb-heading-anchor" href="#protocol" aria-label="Link to Wire Protocol v1">#</a>Wire Protocol v1 Specification
+    </h2>
+    <Fragment set:html={protoDoc.html} />
+  </article>
+</DocsLayout>

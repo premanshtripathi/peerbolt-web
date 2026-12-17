@@ -3,11 +3,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import BaseLayout from '../layouts/BaseLayout.astro';
+import { SITE } from '../config/site';
 
 const rows = [
   {
     criterion: 'Transport & Discovery',
-    peerbolt: 'Direct P2P TCP (4–8 parallel streams), mDNS + UDP beacons, zero relay',
+    peerbolt: 'Direct P2P TCP (4–8 parallel streams), mDNS + UDP PBB1 beacons, zero relay',
     localsend: 'Direct HTTP/HTTPS REST over LAN, multicast discovery',
     quickshare: 'Wi-Fi Direct / Bluetooth / LAN (platform-managed)',
     pairdrop: 'WebRTC (uses public signaling/STUN server; LAN P2P after setup)',
@@ -42,7 +43,7 @@ const rows = [
   },
   {
     criterion: 'Platforms',
-    peerbolt: 'Android, Linux, Windows, macOS (+ Rust CLI); iOS not yet shipped',
+    peerbolt: 'Android, Linux, Windows, macOS (+ Rust CLI); iOS engine ready, iOS app not yet shipped',
     localsend: 'Android, iOS, Linux, Windows, macOS',
     quickshare: 'Android, ChromeOS, Windows (no native Linux/macOS)',
     pairdrop: 'Any device with a modern browser (zero install)',
@@ -55,12 +56,32 @@ const rows = [
     pairdrop: 'GPL-3.0 · Self-hostable web signaling',
   },
 ] as const;
+
+const compareJsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    name: 'Compare PeerBolt vs LocalSend, Quick Share & PairDrop',
+    url: `${SITE.siteUrl}/compare`,
+    description:
+      'Objective, technical comparison of PeerBolt against LocalSend, Google Quick Share, and PairDrop across encryption, crash resume, small-file throughput, and OS support.',
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE.siteUrl}/` },
+      { '@type': 'ListItem', position: 2, name: 'Compare', item: `${SITE.siteUrl}/compare` },
+    ],
+  },
+];
 ---
 
 <BaseLayout
   title="Compare PeerBolt vs LocalSend, Quick Share & PairDrop"
   description="Objective, technical comparison of PeerBolt against LocalSend, Google Quick Share, and PairDrop/Snapdrop across encryption, crash resume, small-file throughput, and OS support."
   canonicalPath="/compare"
+  jsonLd={compareJsonLd}
 >
   <section class="mx-auto max-w-6xl px-4 py-14 sm:px-6">
     <div class="max-w-3xl">
@@ -69,16 +90,22 @@ const rows = [
         How PeerBolt Compares
       </h1>
       <p class="mt-3 text-base leading-relaxed text-[var(--text-secondary)]">
-        Different LAN transfer tools optimize for different constraints. PairDrop wins when you cannot install anything; LocalSend currently has mature iOS support. PeerBolt is built specifically for high-throughput, crash-resumable, cryptographically strict transfers across Android, Linux, Windows, and macOS.
+        Different LAN transfer tools optimize for different constraints. PairDrop wins when you cannot install anything; LocalSend currently has mature iOS support. PeerBolt is engineered specifically for high-throughput, crash-resumable, cryptographically strict transfers across Android, Linux, Windows, and macOS.
       </p>
     </div>
 
-    <div class="mt-10 overflow-x-auto pb-card">
-      <table class="w-full min-w-[760px] border-collapse text-left text-sm">
+    <div class="mt-8 flex items-center justify-between text-xs font-mono text-[var(--text-muted)] md:hidden">
+      <span>Swipe horizontally to compare all tools &rarr;</span>
+    </div>
+
+    <div class="pb-table-wrap mt-3 md:mt-10">
+      <table class="w-full min-w-[780px] border-collapse text-left text-sm">
         <thead>
           <tr class="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-xs font-mono uppercase text-[var(--text-primary)]">
-            <th class="p-4">Capability</th>
-            <th class="p-4 text-[var(--accent)]">PeerBolt</th>
+            <th class="sticky left-0 z-10 border-r border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4">
+              Capability
+            </th>
+            <th class="p-4 font-bold text-[var(--accent)]">PeerBolt</th>
             <th class="p-4">LocalSend</th>
             <th class="p-4">Quick Share</th>
             <th class="p-4">PairDrop</th>
@@ -87,8 +114,10 @@ const rows = [
         <tbody class="divide-y divide-[var(--border-subtle)] text-[var(--text-secondary)]">
           {rows.map((row) => (
             <tr>
-              <th class="p-4 font-semibold text-[var(--text-primary)] align-top">{row.criterion}</th>
-              <td class="p-4 text-[var(--text-primary)] align-top">{row.peerbolt}</td>
+              <th class="sticky left-0 z-10 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 font-semibold text-[var(--text-primary)] align-top">
+                {row.criterion}
+              </th>
+              <td class="p-4 font-medium text-[var(--text-primary)] align-top">{row.peerbolt}</td>
               <td class="p-4 align-top">{row.localsend}</td>
               <td class="p-4 align-top">{row.quickshare}</td>
               <td class="p-4 align-top">{row.pairdrop}</td>

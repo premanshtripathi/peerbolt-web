@@ -1,0 +1,92 @@
+---
+// Copyright (C) 2026 Premansh Tripathi
+// SPDX-License-Identifier: GPL-3.0-only
+
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import type { TocItem } from '../../lib/markdown';
+
+const toc: TocItem[] = [
+  { id: 'connect-same-lan', text: '1. Connect to the Same Local Network', depth: 2 },
+  { id: 'verify-sas-or-qr', text: '2. Verify First Transfer (SAS or QR)', depth: 2 },
+  { id: 'visibility-trust', text: '3. Visibility & Trusted Devices', depth: 2 },
+  { id: 'clipboard-quick-tile', text: '4. Clipboard Sharing & Quick Tile', depth: 2 },
+  { id: 'offline-hotspot', text: '5. Zero-Router Offline Hotspot Mode', depth: 2 },
+];
+---
+
+<DocsLayout
+  title="Getting Started with PeerBolt"
+  description="How to pair devices safely with commit-before-reveal SAS or QR codes, configure visibility modes, share clipboards, and transfer files completely offline."
+  canonicalPath="/docs/getting-started"
+  eyebrow="Quick Start Guide"
+  toc={toc}
+  prev={{ label: 'Docs Hub', href: '/docs' }}
+  next={{ label: 'Troubleshooting & Ports', href: '/docs/troubleshooting' }}
+>
+  <article class="pb-prose">
+    <h2 id="connect-same-lan" class="pb-doc-heading">
+      <a class="pb-heading-anchor" href="#connect-same-lan" aria-label="Link to Connect to the Same Local Network">#</a>1. Connect to the Same Local Network
+    </h2>
+    <p>
+      Install PeerBolt on both devices using the <a href="/downloads">Downloads</a> page and connect them to the same
+      Wi-Fi router, Ethernet LAN, USB-C tether, or phone hotspot. No login, account, or internet access is required.
+      Nearby peers advertise over mDNS (UDP <code>5353</code>) and LAN beacons (UDP <code>41318</code>) and open
+      encrypted transfers on TCP <code>41330</code>.
+    </p>
+
+    <h2 id="verify-sas-or-qr" class="pb-doc-heading">
+      <a class="pb-heading-anchor" href="#verify-sas-or-qr" aria-label="Link to Verify First Transfer">#</a>2. Verify First Transfer (SAS or QR)
+    </h2>
+    <p>
+      PeerBolt never sends filenames or bytes before completing a mutual <code>Noise_XX</code> handshake. On your first
+      transfer between two devices, confirm authenticity using either:
+    </p>
+    <ul>
+      <li>
+        <strong>Short Authentication String (SAS):</strong> Compare the 6-digit PIN or 4-word BIP-39 phrase shown on
+        both screens before tapping <strong>Accept</strong>. Because PeerBolt commits to the dialer nonce before seeing
+        the responder nonce, a hostile Wi-Fi router cannot brute-force a matching code.
+      </li>
+      <li>
+        <strong>Single-Use QR Pairing (<code>peerbolt://j?...</code>):</strong> Scan the receiver's QR code to connect
+        directly by IP, port, and pinned public key—even when broadcast discovery is blocked on a shared network.
+      </li>
+    </ul>
+
+    <h2 id="visibility-trust" class="pb-doc-heading">
+      <a class="pb-heading-anchor" href="#visibility-trust" aria-label="Link to Visibility and Trusted Devices">#</a>3. Visibility &amp; Trusted Devices
+    </h2>
+    <ul>
+      <li><strong>Everyone:</strong> Discoverable by any PeerBolt device on the local subnet; every incoming offer still prompts before writing files.</li>
+      <li><strong>Contacts Only (Trusted Peers):</strong> Advertises only rotating 16-byte BLAKE3 trust tokens (<code>peerbolt-trust-v1</code>) that only already-paired devices recognize.</li>
+      <li><strong>Hidden:</strong> Stops advertising on LAN while still allowing outbound sends and direct QR/IP connections.</li>
+    </ul>
+    <blockquote class="pb-callout pb-callout-info">
+      <p>
+        <strong>Safety Default:</strong> Trust promotion is manual-only. Auto-accept for trusted peers is capped at
+        <strong>2 GiB</strong> by default and always blocks dangerous executable extensions
+        (<code>.exe</code>, <code>.msi</code>, <code>.apk</code>, <code>.dmg</code>, <code>.sh</code>, <code>.ps1</code>, etc.)
+        without explicit confirmation.
+      </p>
+    </blockquote>
+
+    <h2 id="clipboard-quick-tile" class="pb-doc-heading">
+      <a class="pb-heading-anchor" href="#clipboard-quick-tile" aria-label="Link to Clipboard Sharing">#</a>4. Clipboard Sharing &amp; Quick Tile
+    </h2>
+    <p>
+      Send plain text, links, or clipboard images directly to a peer. Incoming clipboard payloads land in an ephemeral
+      <code>clipboard_pending/</code> staging folder and are automatically purged after <strong>15 minutes</strong>
+      unless you explicitly save them. On Android, add the <strong>PeerBolt</strong> Quick Settings tile for one-tap
+      clipboard sending.
+    </p>
+
+    <h2 id="offline-hotspot" class="pb-doc-heading">
+      <a class="pb-heading-anchor" href="#offline-hotspot" aria-label="Link to Zero-Router Offline Hotspot Mode">#</a>5. Zero-Router Offline Hotspot Mode
+    </h2>
+    <p>
+      Traveling without Wi-Fi or stuck on hostel/hotel Wi-Fi with Client Isolation? Turn on your phone's
+      <strong>Personal Hotspot</strong> (mobile data can remain completely OFF) and connect your laptop to it.
+      PeerBolt transfers at full local 5 GHz Wi-Fi speed directly over the hotspot link with zero cellular usage.
+    </p>
+  </article>
+</DocsLayout>

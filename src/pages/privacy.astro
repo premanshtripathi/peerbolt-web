@@ -2,21 +2,39 @@
 // Copyright (C) 2026 Premansh Tripathi
 // SPDX-License-Identifier: GPL-3.0-only
 
-import BaseLayout from '../layouts/BaseLayout.astro';
+import DocsLayout from '../layouts/DocsLayout.astro';
+import { SITE } from '../config/site';
 import { renderSyncedMarkdown } from '../lib/markdown';
 
-const privacyHtml = renderSyncedMarkdown('PRIVACY.md');
+const privacyDoc = renderSyncedMarkdown('PRIVACY.md', {
+  sourceDir: 'docs',
+  stripFirstH1: true,
+  headingOffset: 0,
+});
+const pageJsonLd = [
+  { '@context': 'https://schema.org', '@type': 'WebPage', name: 'Privacy Policy', url: `${SITE.siteUrl}/privacy` },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE.siteUrl}/` },
+      { '@type': 'ListItem', position: 2, name: 'Privacy Policy', item: `${SITE.siteUrl}/privacy` },
+    ],
+  },
+];
 ---
 
-<BaseLayout
+<DocsLayout
+  jsonLd={pageJsonLd}
   title="Privacy Policy"
-  description="Authoritative PeerBolt Privacy Policy covering offline LAN operation, zero-PII opt-in stats, and Google Play / F-Droid / DPDP compliance."
+  description="Authoritative PeerBolt Privacy Policy covering offline LAN operation, zero-PII default-OFF coarse stats, and Google Play / F-Droid / DPDP compliance."
   canonicalPath="/privacy"
+  eyebrow="Synced Policy · Zero Required Data"
+  rawMarkdownHref="/docs/privacy.md"
+  rawMarkdownLabel="Raw PRIVACY.md"
+  toc={privacyDoc.toc}
+  prev={{ label: 'Security & Threat Model', href: '/security' }}
+  next={{ label: 'GPLv3 & Non-Exclusive CLA', href: '/license' }}
 >
-  <section class="mx-auto max-w-4xl px-4 py-14 sm:px-6">
-    <div class="mb-8 border-b border-[var(--border-subtle)] pb-5">
-      <span class="pb-badge font-mono">Authoritative Policy · Synced from peerbolt/docs/PRIVACY.md</span>
-    </div>
-    <article class="pb-prose" set:html={privacyHtml} />
-  </section>
-</BaseLayout>
+  <article class="pb-prose" set:html={privacyDoc.html} />
+</DocsLayout>

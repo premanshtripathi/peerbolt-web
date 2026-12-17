@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+env:
+  ASTRO_TELEMETRY_DISABLED: '1'
+  WRANGLER_SEND_METRICS: 'false'
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -15,6 +19,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run check
       - run: npm run test:worker
       - run: npm run build
+      - run: npm run wrangler:dry-run

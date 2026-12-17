@@ -1,0 +1,27 @@
+---
+// Copyright (C) 2026 Premansh Tripathi
+// SPDX-License-Identifier: GPL-3.0-only
+
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import { renderSyncedMarkdown } from '../../lib/markdown';
+
+const cliDoc = renderSyncedMarkdown('CLI.md', {
+  sourceDir: 'docs',
+  stripFirstH1: true,
+  headingOffset: 0,
+});
+---
+
+<DocsLayout
+  title="CLI Reference (peerbolt)"
+  description="Command-line interface for headless LAN transfers, QR pairing, Ed25519 manifest signing, and reproducible local Rust benchmarks."
+  canonicalPath="/docs/cli"
+  eyebrow="Synced from peerbolt/docs/CLI.md"
+  rawMarkdownHref="/docs/cli.md"
+  rawMarkdownLabel="Raw CLI.md"
+  toc={cliDoc.toc}
+  prev={{ label: 'Architecture & Protocol v1', href: '/architecture' }}
+  next={{ label: 'Build & Packaging', href: '/docs/build' }}
+>
+  <article class="pb-prose" set:html={cliDoc.html} />
+</DocsLayout>

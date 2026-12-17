@@ -5,91 +5,225 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { SITE } from '../config/site';
 
-const loopbackResults = [
+const ENGINE_SCALE_MAX = 5000;
+
+const engineScaleRows = [
   {
     id: 'B2-HASH',
     label: 'BLAKE3 Subtree Hashing (Micro-benchmark)',
-    metric: '4.76 GB/s',
+    metric: '4,760 MB/s (4.76 GB/s)',
+    mbps: 4760,
+    barClass: 'w-[95%] bg-[var(--accent)]',
     detail: 'Single-host release binary (peerbolt bench -l 128 -s 500 -c 4), Intel Core i7-13700HX, Ubuntu Linux.',
-    barClass: 'w-full',
-  },
-  {
-    id: 'B2-AEAD',
-    label: 'Noise RecordSession Encryption (RingResolver)',
-    metric: '1.73 GB/s',
-    detail: 'Hardware-accelerated AEAD vs 0.73 GB/s pure-Rust DefaultResolver on the same CPU.',
-    barClass: 'w-[76%]',
   },
   {
     id: 'B3-LARGE',
-    label: '128 MiB Large-File End-to-End (4 TCP Streams, Loopback)',
-    metric: '1,590 – 1,801 MB/s',
-    detail: 'Memory-cached vs Safe 64 MiB group-commit mode over 127.0.0.1 (elapsed: 0.07s). Proves core engine is never the bottleneck on 1 GbE / 2.5 GbE / Wi-Fi 6.',
-    barClass: 'w-[80%]',
+    label: '128 MiB Large-File End-to-End (4x TCP Loopback)',
+    metric: '1,801 MB/s (Safe 64 MiB: 1,590 MB/s)',
+    mbps: 1801,
+    barClass: 'w-[36%] bg-[var(--accent)]',
+    detail: 'Elapsed 0.07 s over 127.0.0.1—demonstrating ~5.8x headroom above 2.5 GbE and ~15x above 1 GbE.',
   },
   {
-    id: 'B4-PACK',
-    label: '500 Small Files Packed Stream (Loopback)',
-    metric: '230.65 MB/s · 14,153 files/s',
-    detail: '8–12 MiB PACK_BLOCK lane with zero .tar staging and full BLAKE3 verification (elapsed: 0.04s).',
-    barClass: 'w-[48%]',
+    id: 'B2-RING',
+    label: 'Noise RecordSession AEAD (RingResolver)',
+    metric: '1,730 MB/s (1.73 GB/s)',
+    mbps: 1730,
+    barClass: 'w-[35%] bg-[var(--accent)]',
+    detail: 'Hardware-accelerated AES-256-GCM / ChaCha20-Poly1305 path used in production builds.',
+  },
+  {
+    id: 'B2-DEF',
+    label: 'Noise RecordSession AEAD (Pure-Rust DefaultResolver)',
+    metric: '730 MB/s (0.73 GB/s)',
+    mbps: 730,
+    barClass: 'w-[15%] bg-[var(--text-secondary)]',
+    detail: 'Software fallback on the same CPU—still 2.3x faster than 2.5 GbE wire speed.',
+  },
+  {
+    id: 'REF-2.5G',
+    label: 'Reference Ceiling: 2.5 GbE Wired Ethernet',
+    metric: '~312 MB/s theoretical max',
+    mbps: 312,
+    barClass: 'w-[6%] bg-[var(--text-muted)]',
+    detail: 'Physical network wire ceiling for 2.5 Gigabit Ethernet.',
+  },
+  {
+    id: 'REF-1G',
+    label: 'Reference Ceiling: 1 GbE / Real Wi-Fi 6 Link',
+    metric: '~120 MB/s practical ceiling',
+    mbps: 120,
+    barClass: 'w-[3%] bg-[var(--text-muted)]',
+    detail: 'Typical Gigabit Ethernet or 5 GHz Wi-Fi 6 real-world transfer ceiling.',
   },
 ] as const;
 
-const articleJsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'TechArticle',
-  headline: 'PeerBolt Engine Benchmarks & Measurement Methodology',
-  author: { '@type': 'Person', name: SITE.authorName, url: SITE.authorUrl },
-  url: `${SITE.siteUrl}/benchmarks`,
-};
+const PACK_SCALE_MAX = 350;
+
+const smallFileRows = [
+  {
+    id: 'B4-PACK',
+    label: '500 Small Files Packed Stream (PACK_BLOCK, Loopback)',
+    metric: '230.65 MB/s · 14,153 files/s',
+    mbps: 231,
+    barClass: 'w-[66%] bg-[var(--accent)]',
+    detail: '8–12 MiB PACK_BLOCK lane with zero .tar staging and full per-file BLAKE3 verification (elapsed: 0.04 s).',
+  },
+  {
+    id: 'REF-1G-SF',
+    label: 'Reference Ceiling: 1 GbE Wired Ethernet',
+    metric: '125 MB/s theoretical max',
+    mbps: 125,
+    barClass: 'w-[36%] bg-[var(--text-muted)]',
+    detail: 'Even on thousands of tiny files, PeerBolt outruns Gigabit Ethernet without archive overhead.',
+  },
+] as const;
+
+const benchCommand = 'cd core\ncargo build --release -p pb-cli\n./target/release/peerbolt bench -l 128 -s 500 -c 4';
+
+const articleJsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'TechArticle',
+    headline: 'PeerBolt Engine Benchmarks & Measurement Methodology',
+    description:
+      'Proportional, reproducible Rust core benchmarks for PeerBolt compared against 1 GbE and 2.5 GbE physical network ceilings.',
+    dateModified: '2026-12-17',
+    author: {
+      '@type': 'Person',
+      '@id': `${SITE.authorUrl}/#person`,
+      name: SITE.authorName,
+      url: SITE.authorUrl,
+    },
+    publisher: {
+      '@type': 'Person',
+      '@id': `${SITE.authorUrl}/#person`,
+      name: SITE.authorName,
+    },
+    url: `${SITE.siteUrl}/benchmarks`,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE.siteUrl}/` },
+      { '@type': 'ListItem', position: 2, name: 'Benchmarks', item: `${SITE.siteUrl}/benchmarks` },
+    ],
+  },
+];
 ---
 
 <BaseLayout
   title="Benchmarks & Performance Methodology"
   description="Reproducible Rust core benchmarks for PeerBolt: BLAKE3 hashing, Ring Noise AEAD throughput, 4-stream large-file pipeline, and small-file PACK_BLOCK speed."
   canonicalPath="/benchmarks"
+  ogType="article"
   jsonLd={articleJsonLd}
 >
   <section class="mx-auto max-w-5xl px-4 py-14 sm:px-6">
     <div class="max-w-3xl">
-      <span class="pb-badge font-mono">Reproducible · Qualified Measurements</span>
+      <span class="pb-badge font-mono">Linear Scale · Qualified Measurements</span>
       <h1 class="mt-4 text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-4xl">
         Engine Benchmarks
       </h1>
       <p class="mt-3 text-base leading-relaxed text-[var(--text-secondary)]">
-        We label every number strictly by medium, stream count, and hardware. Localhost benchmarks below measure the Rust transfer engine ceiling so you can see how much headroom remains above real Wi-Fi 6, USB tethering, and Gigabit Ethernet links.
+        Every bar below is drawn to a true linear scale and labeled by medium, stream count, and hardware. Localhost runs prove the Rust transfer engine is never the bottleneck on 1 GbE, 2.5 GbE, or Wi-Fi 6 links.
       </p>
     </div>
 
-    <div class="mt-10 space-y-4">
-      {loopbackResults.map((row) => (
-        <article class="pb-card p-6">
-          <div class="flex flex-wrap items-baseline justify-between gap-2">
-            <div>
-              <span class="font-mono text-xs font-semibold text-[var(--accent)]">{row.id}</span>
-              <h2 class="mt-0.5 text-lg font-bold text-[var(--text-primary)]">{row.label}</h2>
+    <!-- Scale 1: 0 - 5,000 MB/s -->
+    <section class="mt-10">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="text-xl font-bold text-[var(--text-primary)]">Crypto &amp; Large-File Engine Headroom</h2>
+        <span class="font-mono text-xs text-[var(--text-muted)]">Linear scale: 0 – 5,000 MB/s</span>
+      </div>
+
+      <div class="mt-4 space-y-3.5">
+        {engineScaleRows.map((row) => (
+          <article class="pb-card p-5">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <div>
+                <span class="font-mono text-xs font-semibold text-[var(--accent)]">{row.id}</span>
+                <h3 class="mt-0.5 text-base font-bold text-[var(--text-primary)]">{row.label}</h3>
+              </div>
+              <div class="font-mono text-base font-extrabold text-[var(--text-primary)] tabular-nums">
+                {row.metric}
+              </div>
             </div>
-            <div class="font-mono text-xl font-extrabold text-[var(--text-primary)]">{row.metric}</div>
-          </div>
 
-          <div class="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
-            <div class={`h-full rounded-full bg-[var(--accent)] ${row.barClass}`} />
-          </div>
+            <div
+              role="progressbar"
+              aria-label={row.label}
+              aria-valuenow={row.mbps}
+              aria-valuemin="0"
+              aria-valuemax={ENGINE_SCALE_MAX}
+              class="mt-3.5 h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]"
+            >
+              <div class={`h-full rounded-full ${row.barClass}`} />
+            </div>
 
-          <p class="mt-3 text-sm text-[var(--text-secondary)]">{row.detail}</p>
-        </article>
-      ))}
-    </div>
+            <p class="mt-2.5 text-sm text-[var(--text-secondary)]">{row.detail}</p>
+          </article>
+        ))}
+      </div>
+    </section>
 
-    <section class="mt-10 pb-card p-6 sm:p-8">
+    <!-- Scale 2: Small-File Packed Lane (0 - 350 MB/s) -->
+    <section class="mt-12">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="text-xl font-bold text-[var(--text-primary)]">Small-File Folder Packing (PACK_BLOCK)</h2>
+        <span class="font-mono text-xs text-[var(--text-muted)]">Linear scale: 0 – 350 MB/s</span>
+      </div>
+
+      <div class="mt-4 space-y-3.5">
+        {smallFileRows.map((row) => (
+          <article class="pb-card p-5">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <div>
+                <span class="font-mono text-xs font-semibold text-[var(--accent)]">{row.id}</span>
+                <h3 class="mt-0.5 text-base font-bold text-[var(--text-primary)]">{row.label}</h3>
+              </div>
+              <div class="font-mono text-base font-extrabold text-[var(--text-primary)] tabular-nums">
+                {row.metric}
+              </div>
+            </div>
+
+            <div
+              role="progressbar"
+              aria-label={row.label}
+              aria-valuenow={row.mbps}
+              aria-valuemin="0"
+              aria-valuemax={PACK_SCALE_MAX}
+              class="mt-3.5 h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]"
+            >
+              <div class={`h-full rounded-full ${row.barClass}`} />
+            </div>
+
+            <p class="mt-2.5 text-sm text-[var(--text-secondary)]">{row.detail}</p>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <section class="mt-12 pb-card p-6 sm:p-8">
       <h2 class="text-xl font-bold text-[var(--text-primary)]">Reproduce Locally in 5 Seconds</h2>
       <p class="mt-2 text-sm text-[var(--text-secondary)]">
         Every PeerBolt CLI build embeds the exact benchmark harness (<code class="font-mono">pb-cli</code>) used above—no external scripts required:
       </p>
-      <pre class="pb-code-block mt-4"><code>cd core
-cargo build --release -p pb-cli
-./target/release/peerbolt bench -l 128 -s 500 -c 4</code></pre>
+      <div class="pb-doc-code mt-4">
+        <div class="pb-doc-code-bar">
+          <span class="pb-doc-code-lang">bash</span>
+          <button
+            type="button"
+            class="pb-copy-btn"
+            data-copy-text={benchCommand}
+            aria-label="Copy benchmark reproduction commands"
+          >
+            Copy
+          </button>
+        </div>
+        <pre><code>{benchCommand}</code></pre>
+      </div>
       <p class="mt-3 text-xs text-[var(--text-muted)]">
         Real-world cross-device LAN numbers (Wi-Fi 6 5 GHz, Android USB-C tether, 1 GbE Ethernet, NVMe vs UFS storage) are added strictly as labeled median + range runs as multi-OS hardware test matrices complete.
       </p>

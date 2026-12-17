@@ -1,0 +1,305 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PeerBolt Protocol Specification v1 (Frozen)",
+  "proto_version": 1,
+  "hello_magic": "PBH1",
+  "hello_len": 64,
+  "beacon_magic": "PBB1",
+  "max_beacon_len": 128,
+  "default_tcp_port": 41330,
+  "beacon_udp_port": 41318,
+  "mdns_udp_port": 5353,
+  "limits": {
+    "max_record_ciphertext": 65535,
+    "aead_tag_len": 16,
+    "max_record_plaintext": 65519,
+    "frame_header_len": 20,
+    "max_frame_payload": 4194304,
+    "segment_len": 8388608,
+    "pack_threshold_len": 1048576,
+    "pack_target_len": 8388608,
+    "pack_hard_cap_len": 12582912,
+    "max_pack_members": 4096,
+    "max_manifest_page_entries": 4096,
+    "max_control_payload": 1048576,
+    "max_path_bytes": 4096,
+    "max_component_bytes": 255,
+    "max_path_depth": 128,
+    "max_beacon_name_len": 48,
+    "max_data_connections": 16,
+    "max_manifest_ahead_pages": 4,
+    "max_manifest_window_pages": 8,
+    "reconnect_window_secs": 120
+  },
+  "stages": [
+    {
+      "id": 1,
+      "name": "1. Discover",
+      "layer": "Pre-frame",
+      "what_happens": "Bonjour, mdns-sd, UDP beacon, neighbour probe, QR or typed address",
+      "exit": "Peer and candidate paths known",
+      "failure": "None found: guidance",
+      "active_frame": "Pre-frame (Hello / Noise XX)",
+      "notes": "Tiers T0-T4; UDP beacon needs entitlement on iOS."
+    },
+    {
+      "id": 2,
+      "name": "2. Connect",
+      "layer": "Pre-frame",
+      "what_happens": "Staggered race across candidate paths (50 ms steps). The first path to complete the Hello wins.",
+      "exit": "Winning path, suite and version",
+      "failure": "All attempts fail",
+      "active_frame": "Pre-frame (Hello / Noise XX)",
+      "notes": "Suite chosen from Hello capability bits; both Hellos are the Noise prologue."
+    },
+    {
+      "id": 3,
+      "name": "3. Handshake",
+      "layer": "Pre-frame",
+      "what_happens": "Noise XX handshake; QR check or commit-before-reveal SAS (BLAKE3 derive_key); trust check",
+      "exit": "Transport keys, h, peer level",
+      "failure": "E_AUTH, user mismatch",
+      "active_frame": "Pre-frame (Hello / Noise XX)",
+      "notes": "Commit-before-reveal SAS with 6 digits or 4 words; QR single-use pairing; key-changed warning."
+    },
+    {
+      "id": 4,
+      "name": "4. Offer",
+      "layer": "L4",
+      "what_happens": "OFFER, user decision, free space check, collision policy, OFFER_REPLY",
+      "exit": "Accepted",
+      "failure": "E_REJECTED, E_NO_SPACE, E_BUSY",
+      "active_frame": "0x01 OFFER / 0x02 OFFER_REPLY",
+      "notes": "Declining never leaks manifest metadata."
+    },
+    {
+      "id": 5,
+      "name": "5. Manifest",
+      "layer": "L4",
+      "what_happens": "Paged MANIFEST_PAGE / MANIFEST_ACK with per-file dispositions (window 8, up to 4 ahead)",
+      "exit": "Pages acknowledged ahead of data",
+      "failure": "E_PATH_INVALID, E_LIMIT",
+      "active_frame": "0x03 MANIFEST_PAGE / 0x04 MANIFEST_ACK",
+      "notes": "Max 4,096 entries or 1 MiB per page. Validates strict wire paths before disk I/O."
+    },
+    {
+      "id": 6,
+      "name": "6. Stream",
+      "layer": "L3",
+      "what_happens": "Data connections JOIN with NNpsk0; PACK_BLOCK (< 1 MiB) and FILE_CHUNK (>= 1 MiB) pulled from work queue; SEGMENT_END CVs; UNIT_COMMIT",
+      "exit": "All units sent",
+      "failure": "Link loss -> Reconnecting",
+      "active_frame": "0x10 FILE_CHUNK / 0x11 PACK_BLOCK / 0x12 SEGMENT_END / 0x15 UNIT_COMMIT",
+      "notes": "Zero .tar format. Adaptive 1-8 parallel connections pulled from single queue."
+    },
+    {
+      "id": 7,
+      "name": "7. Verify",
+      "layer": "L4",
+      "what_happens": "FILE_END, BLAKE3 CV fold, fsync, atomic rename, FILE_VERIFIED",
+      "exit": "Every file final",
+      "failure": "E_HASH_MISMATCH (up to 3 retries)",
+      "active_frame": "0x14 FILE_END / 0x17 FILE_VERIFIED",
+      "notes": "Root folded using hazmat merge_subtrees holding last segment back."
+    },
+    {
+      "id": 8,
+      "name": "8. Finish",
+      "layer": "L4",
+      "what_happens": "SESSION_END with summary totals, sidecar journal cleanup",
+      "exit": "Both sides closed",
+      "failure": "Totals mismatch -> failure",
+      "active_frame": "0x30 SESSION_END",
+      "notes": "Clean terminal state."
+    }
+  ],
+  "side_states": [
+    {
+      "name": "Paused",
+      "trigger": "User or thermal pause",
+      "behavior": "Scheduler stops dispatching new units; in-flight units finish; control connection exchanges pause/resume signals."
+    },
+    {
+      "name": "Reconnecting",
+      "trigger": "Link loss / network drop",
+      "behavior": "120 s reconnect window. Rediscovery by Peer ID, staggered racing, control rejoin with NNpsk0, journal-backed resume without re-prompt."
+    }
+  ],
+  "frames": [
+    {
+      "code": 1,
+      "hex": "0x01",
+      "name": "OFFER",
+      "direction": "S->R",
+      "unit_id_meaning": "0",
+      "offset_meaning": "0",
+      "payload_desc": "CBOR Offer"
+    },
+    {
+      "code": 2,
+      "hex": "0x02",
+      "name": "OFFER_REPLY",
+      "direction": "R->S",
+      "unit_id_meaning": "0",
+      "offset_meaning": "0",
+      "payload_desc": "CBOR OfferReply"
+    },
+    {
+      "code": 3,
+      "hex": "0x03",
+      "name": "MANIFEST_PAGE",
+      "direction": "S->R",
+      "unit_id_meaning": "page number",
+      "offset_meaning": "first entry id",
+      "payload_desc": "CBOR entries and pack descriptors, optional zstd"
+    },
+    {
+      "code": 4,
+      "hex": "0x04",
+      "name": "MANIFEST_ACK",
+      "direction": "R->S",
+      "unit_id_meaning": "page number",
+      "offset_meaning": "0",
+      "payload_desc": "CBOR per-entry dispositions"
+    },
+    {
+      "code": 5,
+      "hex": "0x05",
+      "name": "MANIFEST_END",
+      "direction": "S->R",
+      "unit_id_meaning": "total pages",
+      "offset_meaning": "total entries",
+      "payload_desc": "CBOR final totals"
+    },
+    {
+      "code": 16,
+      "hex": "0x10",
+      "name": "FILE_CHUNK",
+      "direction": "S->R",
+      "unit_id_meaning": "file_id",
+      "offset_meaning": "byte offset in file",
+      "payload_desc": "Raw bytes (segmented files)"
+    },
+    {
+      "code": 17,
+      "hex": "0x11",
+      "name": "PACK_BLOCK",
+      "direction": "S->R",
+      "unit_id_meaning": "pack_id",
+      "offset_meaning": "byte offset in pack",
+      "payload_desc": "Raw bytes (small files)"
+    },
+    {
+      "code": 18,
+      "hex": "0x12",
+      "name": "SEGMENT_END",
+      "direction": "S->R",
+      "unit_id_meaning": "file_id",
+      "offset_meaning": "segment start",
+      "payload_desc": "32-byte chaining value"
+    },
+    {
+      "code": 19,
+      "hex": "0x13",
+      "name": "PACK_END",
+      "direction": "S->R",
+      "unit_id_meaning": "pack_id",
+      "offset_meaning": "pack length",
+      "payload_desc": "32-byte BLAKE3 hash"
+    },
+    {
+      "code": 20,
+      "hex": "0x14",
+      "name": "FILE_END",
+      "direction": "S->R",
+      "unit_id_meaning": "file_id",
+      "offset_meaning": "file size",
+      "payload_desc": "32-byte root hash"
+    },
+    {
+      "code": 21,
+      "hex": "0x15",
+      "name": "UNIT_COMMIT",
+      "direction": "R->S",
+      "unit_id_meaning": "0",
+      "offset_meaning": "commit sequence",
+      "payload_desc": "CBOR list of units now durable"
+    },
+    {
+      "code": 22,
+      "hex": "0x16",
+      "name": "SEGMENT_NACK",
+      "direction": "R->S",
+      "unit_id_meaning": "file_id",
+      "offset_meaning": "segment start",
+      "payload_desc": "1-byte reason"
+    },
+    {
+      "code": 23,
+      "hex": "0x17",
+      "name": "FILE_VERIFIED",
+      "direction": "R->S",
+      "unit_id_meaning": "file_id",
+      "offset_meaning": "0",
+      "payload_desc": "1-byte status: OK, HASH_MISMATCH, IO_ERROR, REJECTED, EXISTS"
+    },
+    {
+      "code": 32,
+      "hex": "0x20",
+      "name": "CONTROL",
+      "direction": "both",
+      "unit_id_meaning": "0",
+      "offset_meaning": "sequence",
+      "payload_desc": "CBOR Pause, Resume, Cancel, LinkHint"
+    },
+    {
+      "code": 33,
+      "hex": "0x21",
+      "name": "PING",
+      "direction": "both",
+      "unit_id_meaning": "0",
+      "offset_meaning": "nonce",
+      "payload_desc": "8-byte timestamp"
+    },
+    {
+      "code": 34,
+      "hex": "0x22",
+      "name": "PONG",
+      "direction": "both",
+      "unit_id_meaning": "0",
+      "offset_meaning": "nonce",
+      "payload_desc": "Echo plus receiver stats"
+    },
+    {
+      "code": 35,
+      "hex": "0x23",
+      "name": "ERROR",
+      "direction": "both",
+      "unit_id_meaning": "unit or 0",
+      "offset_meaning": "0",
+      "payload_desc": "CBOR { code, detail }"
+    },
+    {
+      "code": 48,
+      "hex": "0x30",
+      "name": "SESSION_END",
+      "direction": "both",
+      "unit_id_meaning": "0",
+      "offset_meaning": "0",
+      "payload_desc": "CBOR totals (files, bytes, failures)"
+    }
+  ],
+  "worked_example": {
+    "description": "Appendix D.3 FILE_CHUNK worked example (file_id=42, offset=8 MiB, length=4 MiB)",
+    "hex": "100000000000002A000000000080000000400000",
+    "fields": {
+      "type": "0x10 (FILE_CHUNK)",
+      "flags": "0x00",
+      "reserved": "0x0000",
+      "unit_id": 42,
+      "offset": 8388608,
+      "length": 4194304
+    }
+  }
+}
+

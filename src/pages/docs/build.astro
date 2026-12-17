@@ -1,0 +1,27 @@
+---
+// Copyright (C) 2026 Premansh Tripathi
+// SPDX-License-Identifier: GPL-3.0-only
+
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import { renderSyncedMarkdown } from '../../lib/markdown';
+
+const buildDoc = renderSyncedMarkdown('BUILD_AND_DEV.md', {
+  sourceDir: 'docs',
+  stripFirstH1: true,
+  headingOffset: 0,
+});
+---
+
+<DocsLayout
+  title="Build, Packaging & Kill Switches"
+  description="Build PeerBolt from source across Android, Linux, Windows, and macOS, run fuzzing/profiling harnesses, and strip telemetry/update checks at compile time."
+  canonicalPath="/docs/build"
+  eyebrow="Synced from peerbolt/docs/BUILD_AND_DEV.md"
+  rawMarkdownHref="/docs/build.md"
+  rawMarkdownLabel="Raw BUILD_AND_DEV.md"
+  toc={buildDoc.toc}
+  prev={{ label: 'CLI Reference', href: '/docs/cli' }}
+  next={{ label: 'Security & Threat Model', href: '/security' }}
+>
+  <article class="pb-prose" set:html={buildDoc.html} />
+</DocsLayout>

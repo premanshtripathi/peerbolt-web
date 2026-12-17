@@ -1,0 +1,101 @@
+---
+// Copyright (C) 2026 Premansh Tripathi
+// SPDX-License-Identifier: GPL-3.0-only
+
+import DocsLayout from '../../layouts/DocsLayout.astro';
+
+const sections = [
+  {
+    group: 'Start Using PeerBolt',
+    cards: [
+      {
+        title: 'Getting Started Guide',
+        href: '/docs/getting-started',
+        tag: 'END USERS',
+        desc: 'Pair two devices safely with 6-digit / 4-word SAS or QR codes, control visibility modes, and use Android Quick Settings or Hotspot fallback.',
+      },
+      {
+        title: 'Troubleshooting & Ports Reference',
+        href: '/docs/troubleshooting',
+        tag: 'NETWORKING',
+        desc: 'Fix peer discovery on campus/hotel Wi-Fi, VPN split-tunneling, Windows Private vs Public firewall profiles, macOS Sequoia Local Network, and Linux libsecret.',
+      },
+    ],
+  },
+  {
+    group: 'Protocol, CLI & Build Specifications',
+    cards: [
+      {
+        title: 'Architecture & Wire Protocol v1',
+        href: '/architecture',
+        tag: 'FROZEN SPEC',
+        desc: '9-crate Rust workspace dependency graph, PBH1/Noise_XX/NNpsk0 handshake, dual-lane FILE_CHUNK/PACK_BLOCK streaming, and PBJ1 crash-safe journal.',
+      },
+      {
+        title: 'CLI Reference (peerbolt)',
+        href: '/docs/cli',
+        tag: 'HEADLESS / CI',
+        desc: 'Complete command-line interface for LAN send/receive, manifest signing, QR pairing, and reproducible local throughput benchmarks.',
+      },
+      {
+        title: 'Build, Packaging & Kill Switches',
+        href: '/docs/build',
+        tag: 'PACKAGERS',
+        desc: 'Build from source across 4 OSes, run cargo-fuzz targets, and strip telemetry/update checks at compile time for F-Droid, Flatpak, or distro builds.',
+      },
+      {
+        title: 'Machine-Readable protocol.json',
+        href: '/protocol.json',
+        tag: 'JSON SCHEMA',
+        desc: 'Canonical wire constants, timeouts, frame opcodes, and memory tier limits synced directly from peerbolt/docs/protocol.json.',
+      },
+    ],
+  },
+  {
+    group: 'Security, Privacy & Licensing',
+    cards: [
+      {
+        title: 'Security Policy & Threat Model',
+        href: '/security',
+        tag: 'RFC 9116',
+        desc: 'Adversary model, commit-before-reveal SAS defense, 4-OS hardware keywrap, executable denylist, and vulnerability disclosure contact.',
+      },
+      {
+        title: 'Privacy Policy & Licensing',
+        href: '/privacy',
+        tag: 'ZERO TRACKERS',
+        desc: 'Default-OFF 7-bucket anonymous stats specification, Google Play / DPDP compliance, GNU GPLv3 license, and Non-Exclusive CLA.',
+      },
+    ],
+  },
+] as const;
+---
+
+<DocsLayout
+  title="Documentation"
+  description="User guides, wire protocol specifications, CLI usage, build flags, and security documentation—synced directly from the PeerBolt repository."
+  canonicalPath="/docs"
+  eyebrow="Single-Source Docs Hub"
+  rawMarkdownHref="/llms-full.txt"
+  rawMarkdownLabel="Full AI/LLM Bundle (llms-full.txt)"
+  next={{ label: 'Getting Started Guide', href: '/docs/getting-started' }}
+>
+  <div class="space-y-10">
+    {sections.map((section) => (
+      <section>
+        <h2 class="text-xl font-bold text-[var(--text-primary)]">{section.group}</h2>
+        <div class="mt-4 grid gap-4 sm:grid-cols-2">
+          {section.cards.map((card) => (
+            <a href={card.href} class="pb-card block p-5">
+              <div class="font-mono text-[11px] font-semibold tracking-wider text-[var(--accent)]">
+                {card.tag}
+              </div>
+              <h3 class="mt-2 text-base font-bold text-[var(--text-primary)]">{card.title}</h3>
+              <p class="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">{card.desc}</p>
+            </a>
+          ))}
+        </div>
+      </section>
+    ))}
+  </div>
+</DocsLayout>

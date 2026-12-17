@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 export const MAX_STATS_BODY_BYTES = 512;
+export const STATS_RETENTION_DAYS = 365;
 
 export const ALLOWED_KEYS: ReadonlySet<string> = new Set([
   'app_ver',
@@ -58,42 +59,51 @@ export const ALLOWED_SPEED_BUCKETS: ReadonlySet<string> = new Set([
   '>150MBps',
 ]);
 
-export const ALLOWED_ERROR_CODES: ReadonlySet<string> = new Set([
-  'none',
-  'unknown',
-  'E_PROTOCOL',
-  'E_VERSION',
-  'E_AUTH',
-  'E_REJECTED',
-  'E_BUSY',
-  'E_NO_SPACE',
-  'E_PATH_INVALID',
-  'E_LIMIT',
-  'E_HASH_MISMATCH',
-  'E_IO',
-  'E_CANCELLED',
-  'E_TIMEOUT',
-  'E_SOURCE_CHANGED',
-  'E_UNSUPPORTED',
-  'E_UNKNOWN',
-  'cancelled',
-  'timeout',
-  'io_error',
-  'auth_failed',
-  'network_error',
-  'storage_error',
-  'protocol_error',
-  'rejected',
-  'busy',
-  'no_space',
-  'hash_mismatch',
-  'source_changed',
-  'unsupported',
-  'limit_exceeded',
-]);
+/**
+ * Canonical error codes + alias normalization map so equivalent client strings
+ * roll up into the same D1 primary-key row instead of amplifying row cardinality.
+ */
+const CANONICAL_ERROR_CODES: Readonly<Record<string, string>> = {
+  none: 'none',
+  unknown: 'unknown',
+  E_PROTOCOL: 'E_PROTOCOL',
+  E_VERSION: 'E_VERSION',
+  E_AUTH: 'E_AUTH',
+  E_REJECTED: 'E_REJECTED',
+  E_BUSY: 'E_BUSY',
+  E_NO_SPACE: 'E_NO_SPACE',
+  E_PATH_INVALID: 'E_PATH_INVALID',
+  E_LIMIT: 'E_LIMIT',
+  E_HASH_MISMATCH: 'E_HASH_MISMATCH',
+  E_IO: 'E_IO',
+  E_CANCELLED: 'E_CANCELLED',
+  E_TIMEOUT: 'E_TIMEOUT',
+  E_SOURCE_CHANGED: 'E_SOURCE_CHANGED',
+  E_UNSUPPORTED: 'E_UNSUPPORTED',
+  E_UNKNOWN: 'E_UNKNOWN',
+  network_error: 'network_error',
+  storage_error: 'storage_error',
+  // Lowercase client aliases normalized to canonical wire tokens:
+  protocol_error: 'E_PROTOCOL',
+  auth_failed: 'E_AUTH',
+  rejected: 'E_REJECTED',
+  busy: 'E_BUSY',
+  no_space: 'E_NO_SPACE',
+  limit_exceeded: 'E_LIMIT',
+  hash_mismatch: 'E_HASH_MISMATCH',
+  io_error: 'E_IO',
+  cancelled: 'E_CANCELLED',
+  timeout: 'E_TIMEOUT',
+  source_changed: 'E_SOURCE_CHANGED',
+  unsupported: 'E_UNSUPPORTED',
+};
 
-const APP_VER_RE = /^(?:unknown|[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{1,2}(?:-(?:dev|alpha|beta|rc)(?:\.[0-9]{1,2})?)?)$/;
-const HEX_WIRE_ERROR_RE = /^0x[0-9A-F]{2}$/;
+// Strict SemVer without leading zeros; bounded major/minor/patch to prevent cardinality flooding.
+const APP_VER_RE =
+  /^(?:unknown|[0-9]\.(?:0|[1-9][0-9]?)\.(?:0|[1-9][0-9]?)(?:-(?:dev|(?:alpha|beta|rc)(?:\.[1-9])?))?)$/;
+
+// Strictly matches defined PeerBolt v1 wire error codes (0x01..0x0E) only.
+const HEX_WIRE_ERROR_RE = /^0x0[1-9A-E]$/;
 
 export interface ValidatedStatsEvent {
   readonly app_ver: string;
@@ -109,8 +119,14 @@ export type ValidationResult =
   | { readonly ok: true; readonly data: ValidatedStatsEvent }
   | { readonly ok: false; readonly status: number; readonly reason: string };
 
-function isAllowedErrorCode(code: string): boolean {
-  return ALLOWED_ERROR_CODES.has(code) || HEX_WIRE_ERROR_RE.test(code);
+function normalizeErrorCode(raw: string): string | null {
+  if (Object.hasOwn(CANONICAL_ERROR_CODES, raw)) {
+    return CANONICAL_ERROR_CODES[raw] ?? null;
+  }
+  if (HEX_WIRE_ERROR_RE.test(raw)) {
+    return raw;
+  }
+  return null;
 }
 
 export function validateStatsPayload(rawText: string): ValidationResult {
@@ -138,27 +154,47 @@ export function validateStatsPayload(rawText: string): ValidationResult {
   if (keys.length !== ALLOWED_KEYS.size) {
     return { ok: false, status: 400, reason: 'exact_7_keys_required' };
   }
+
   for (const key of keys) {
     if (!ALLOWED_KEYS.has(key)) {
-      return { ok: false, status: 400, reason: `disallowed_key:${key}` }; } if (typeof record[key] !== 'string') { return { ok: false, status: 400, reason: `non_string_value:${key}` };
+      return { ok: false, status: 400, reason: 'disallowed_key' };
+    }
+    if (typeof record[key] !== 'string') {
+      return { ok: false, status: 400, reason: 'non_string_value' };
     }
   }
 
   const app_ver = (record['app_ver'] as string).trim();
   const os = (record['os'] as string).trim().toLowerCase();
   const event = (record['event'] as string).trim();
-  const error_code = (record['error_code'] as string).trim();
+  const rawErrorCode = (record['error_code'] as string).trim();
   const transport = (record['transport'] as string).trim();
   const size_bucket = (record['size_bucket'] as string).trim();
   const speed_bucket = (record['speed_bucket'] as string).trim();
 
-  if (!APP_VER_RE.test(app_ver)) return { ok: false, status: 400, reason: 'invalid_app_ver' };
-  if (!ALLOWED_OS.has(os)) return { ok: false, status: 400, reason: 'invalid_os' };
-  if (!ALLOWED_EVENTS.has(event)) return { ok: false, status: 400, reason: 'invalid_event' };
-  if (!isAllowedErrorCode(error_code)) return { ok: false, status: 400, reason: 'invalid_error_code' };
-  if (!ALLOWED_TRANSPORTS.has(transport)) return { ok: false, status: 400, reason: 'invalid_transport' };
-  if (!ALLOWED_SIZE_BUCKETS.has(size_bucket)) return { ok: false, status: 400, reason: 'invalid_size_bucket' };
-  if (!ALLOWED_SPEED_BUCKETS.has(speed_bucket)) return { ok: false, status: 400, reason: 'invalid_speed_bucket' };
+  if (!APP_VER_RE.test(app_ver)) {
+    return { ok: false, status: 400, reason: 'invalid_app_ver' };
+  }
+  if (!ALLOWED_OS.has(os)) {
+    return { ok: false, status: 400, reason: 'invalid_os' };
+  }
+  if (!ALLOWED_EVENTS.has(event)) {
+    return { ok: false, status: 400, reason: 'invalid_event' };
+  }
+
+  const error_code = normalizeErrorCode(rawErrorCode);
+  if (error_code === null) {
+    return { ok: false, status: 400, reason: 'invalid_error_code' };
+  }
+  if (!ALLOWED_TRANSPORTS.has(transport)) {
+    return { ok: false, status: 400, reason: 'invalid_transport' };
+  }
+  if (!ALLOWED_SIZE_BUCKETS.has(size_bucket)) {
+    return { ok: false, status: 400, reason: 'invalid_size_bucket' };
+  }
+  if (!ALLOWED_SPEED_BUCKETS.has(speed_bucket)) {
+    return { ok: false, status: 400, reason: 'invalid_speed_bucket' };
+  }
 
   return {
     ok: true,
@@ -168,4 +204,12 @@ export function validateStatsPayload(rawText: string): ValidationResult {
 
 export function utcDayString(date: Date = new Date()): string {
   return date.toISOString().slice(0, 10);
+}
+
+export function retentionCutoffDay(
+  now: Date = new Date(),
+  retentionDays: number = STATS_RETENTION_DAYS
+): string {
+  const cutoffMs = now.getTime() - retentionDays * 86_400_000;
+  return utcDayString(new Date(cutoffMs));
 }

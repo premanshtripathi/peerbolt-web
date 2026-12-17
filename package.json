@@ -8,16 +8,21 @@
   },
   "scripts": {
     "sync:docs": "node scripts/sync-docs.mjs",
-    "dev": "astro dev",
-    "build": "astro build && node scripts/check-csp.mjs",
+    "dev": "ASTRO_TELEMETRY_DISABLED=1 astro dev",
+    "build": "ASTRO_TELEMETRY_DISABLED=1 astro build && node scripts/check-csp.mjs && node scripts/check-links.mjs && node scripts/check-docs.mjs && node scripts/check-contrast.mjs",
     "preview": "astro preview",
     "check:types": "tsc --noEmit && tsc -p tsconfig.worker.json",
-    "check": "astro check && npm run check:types",
+    "check": "ASTRO_TELEMETRY_DISABLED=1 astro check && npm run check:types",
     "test:worker": "node --test worker/stats.test.ts",
-    "wrangler:dev": "npm run build && wrangler dev",
-    "wrangler:deploy": "npm run build && wrangler deploy",
+    "wrangler:dev": "WRANGLER_SEND_METRICS=false npm run build && WRANGLER_SEND_METRICS=false wrangler dev",
+    "wrangler:deploy": "WRANGLER_SEND_METRICS=false npm run build && WRANGLER_SEND_METRICS=false wrangler deploy",
     "d1:migrate:local": "wrangler d1 migrations apply peerbolt-stats --local",
-    "d1:migrate:remote": "wrangler d1 migrations apply peerbolt-stats --remote"
+    "d1:migrate:remote": "wrangler d1 migrations apply peerbolt-stats --remote",
+    "check:links": "node scripts/check-links.mjs",
+    "wrangler:dry-run": "WRANGLER_SEND_METRICS=false wrangler deploy --dry-run",
+    "check:docs": "node scripts/check-docs.mjs",
+    "generate:llms": "node scripts/generate-llms.mjs",
+    "check:contrast": "node scripts/check-contrast.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.8",

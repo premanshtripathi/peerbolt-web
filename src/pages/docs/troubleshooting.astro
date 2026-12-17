@@ -1,0 +1,97 @@
+---
+// Copyright (C) 2026 Premansh Tripathi
+// SPDX-License-Identifier: GPL-3.0-only
+
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import type { TocItem } from '../../lib/markdown';
+
+const toc: TocItem[] = [
+  { id: 'ports-matrix', text: 'Ports & Protocols Reference', depth: 2 },
+  { id: 'discovery-issues', text: 'Peers Not Appearing on Shared Wi-Fi', depth: 2 },
+  { id: 'vpn-split-tunnel', text: 'VPN Clients Blocking Local Subnets', depth: 2 },
+  { id: 'os-specific-fixes', text: 'OS-Specific Firewall & Keyring Fixes', depth: 2 },
+];
+---
+
+<DocsLayout
+  title="Troubleshooting & Ports Reference"
+  description="Exact network ports (TCP 41330, UDP 41318, UDP 5353) and fixes for AP Isolation, VPNs, Windows Firewall, macOS Local Network, Android backgrounding, and Linux libsecret."
+  canonicalPath="/docs/troubleshooting"
+  eyebrow="Networking & Diagnostics"
+  toc={toc}
+  prev={{ label: 'Getting Started Guide', href: '/docs/getting-started' }}
+  next={{ label: 'Architecture & Protocol v1', href: '/architecture' }}
+>
+  <article class="pb-prose">
+    <h2 id="ports-matrix" class="pb-doc-heading">
+      <a class="pb-heading-anchor" href="#ports-matrix" aria-label="Link to Ports and Protocols Reference">#</a>Ports &amp; Protocols Reference
+    </h2>
+    <div class="pb-table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Port / Protocol</th>
+            <th>Direction</th>
+            <th>Purpose</th>
+            <th>Required?</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>TCP 41330</code></td>
+            <td>Inbound + Outbound (LAN)</td>
+            <td>Encrypted Noise_XX control stream and Noise_NNpsk0 parallel data streams</td>
+            <td>Yes (core transfers)</td>
+          </tr>
+          <tr>
+            <td><code>UDP 41318</code></td>
+            <td>Broadcast / Multicast (LAN)</td>
+            <td>PeerBolt <code>PBB1</code> discovery beacons (fallback when mDNS is filtered)</td>
+            <td>Recommended (bypassable via QR/IP)</td>
+          </tr>
+          <tr>
+            <td><code>UDP 5353</code></td>
+            <td>Multicast (<code>224.0.0.251</code>)</td>
+            <td>Standard mDNS / DNS-SD local discovery</td>
+            <td>Recommended (bypassable via QR/IP)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 id="discovery-issues" class="pb-doc-heading">
+      <a class="pb-heading-anchor" href="#discovery-issues" aria-label="Link to Peers Not Appearing">#</a>Peers Not Appearing on Shared Wi-Fi
+    </h2>
+    <ul>
+      <li>
+        <strong>Campus / Hotel / Office AP Isolation:</strong> Managed routers often block peer-to-peer Wi-Fi traffic
+        between wireless clients. Use a direct <strong>QR code</strong> first to test if only broadcast is blocked; if
+        direct TCP <code>41330</code> is also isolated, switch to your phone's Personal Hotspot (mobile data OFF) or
+        USB-C tethering.
+      </li>
+      <li>
+        <strong>2.4 GHz vs 5 GHz Guest SSIDs:</strong> Confirm both devices are on the same non-guest SSID and share
+        the same RFC 1918 subnet (e.g., <code>192.168.1.x</code>).
+      </li>
+    </ul>
+
+    <h2 id="vpn-split-tunnel" class="pb-doc-heading">
+      <a class="pb-heading-anchor" href="#vpn-split-tunnel" aria-label="Link to VPN Clients">#</a>VPN Clients Blocking Local Subnets
+    </h2>
+    <p>
+      Full-tunnel VPNs (WireGuard, OpenVPN, Mullvad, Tailscale exit nodes, corporate VPNs) often capture local traffic
+      unless LAN bypass is enabled. Turn on <strong>Allow local network / LAN sharing</strong> in your VPN client so
+      <code>10.0.0.0/8</code>, <code>172.16.0.0/12</code>, and <code>192.168.0.0/16</code> route locally.
+    </p>
+
+    <h2 id="os-specific-fixes" class="pb-doc-heading">
+      <a class="pb-heading-anchor" href="#os-specific-fixes" aria-label="Link to OS-Specific Fixes">#</a>OS-Specific Firewall &amp; Keyring Fixes
+    </h2>
+    <ul>
+      <li><strong>Windows:</strong> Set your Wi-Fi/Ethernet profile to <strong>Private</strong> (Settings &rarr; Network &amp; internet) and allow <code>peerbolt.exe</code> through Windows Defender Firewall on Private networks. See the <a href="/install/windows">Windows Install Guide</a>.</li>
+      <li><strong>Linux:</strong> Open TCP <code>41330</code> and UDP <code>41318</code>/<code>5353</code> in UFW or firewalld, and ensure <code>org.freedesktop.secrets</code> (<code>gnome-keyring</code> or KWallet) is running for fail-closed keywrap. See the <a href="/install/linux">Linux Install Guide</a>.</li>
+      <li><strong>macOS Sequoia (15+):</strong> Enable <strong>System Settings &rarr; Privacy &amp; Security &rarr; Local Network &rarr; PeerBolt</strong>. See the <a href="/install/macos">macOS Install Guide</a>.</li>
+      <li><strong>Android:</strong> Grant Notification permission (keeps the Foreground Service alive when locked) and set Battery optimization to <strong>Unrestricted</strong> on OEM skins that kill background sockets. See the <a href="/install/android">Android Install Guide</a>.</li>
+    </ul>
+  </article>
+</DocsLayout>
