@@ -20,7 +20,7 @@ const OS_ICONS: Readonly<Record<(typeof osOrder)[number], string>> = {
 
 const sha256Text = osOrder
   .filter((key) => releases.artifacts[key].status === 'ready')
-  .map((key) => `${releases.artifacts[key].sha256}  ${releases.artifacts[key].filename}`)
+  .flatMap((key) => releases.artifacts[key].packages.map((pkg) => `${pkg.sha256}  ${pkg.filename}`))
   .join('\n');
 
 const downloadsJsonLd = [
@@ -30,7 +30,7 @@ const downloadsJsonLd = [
     name: 'Download PeerBolt',
     url: `${SITE.siteUrl}/downloads`,
     description:
-      'Official PeerBolt binaries for Android, Linux, Windows, and macOS with deterministic SHA-256 verification.',
+      'Direct downloads for PeerBolt on Android, Linux, Windows, and macOS with deterministic SHA-256 verification.',
   },
   {
     '@context': 'https://schema.org',
@@ -45,7 +45,7 @@ const downloadsJsonLd = [
 
 <BaseLayout
   title="Downloads & SHA-256 Verification"
-  description="Download official PeerBolt binaries for Android, Linux, Windows, and macOS with deterministic SHA256SUMS verification."
+  description="Direct PeerBolt downloads for Android, Linux, Windows, and macOS with deterministic SHA256SUMS verification."
   canonicalPath="/downloads"
   jsonLd={downloadsJsonLd}
 >
@@ -59,7 +59,7 @@ const downloadsJsonLd = [
         Download PeerBolt
       </h1>
       <p class="mt-3 text-base leading-relaxed text-[var(--text-secondary)]">
-        Official binaries are distributed via GitHub Releases with deterministic <code class="font-mono">SHA256SUMS.txt</code> digests. Zero adware, default-OFF telemetry, and full GPLv3 source code.
+        Pick your platform for an immediate direct download—no hunting through release asset lists. Every installer ships with deterministic <code class="font-mono">SHA256SUMS.txt</code> digests, zero adware, default-OFF telemetry, and full GPLv3 source code.
       </p>
     </div>
 
@@ -67,6 +67,7 @@ const downloadsJsonLd = [
       {osOrder.map((key) => {
         const item = releases.artifacts[key];
         const isReady = item.status === 'ready';
+        const altPackages = item.packages.filter((pkg) => !pkg.recommended);
         return (
           <article id={key} data-os-card={key} class="pb-card flex flex-col justify-between p-6">
             <div>
@@ -95,32 +96,91 @@ const downloadsJsonLd = [
                 <div class="text-[var(--text-primary)]">{item.filename}</div>
                 <div class="mt-1 break-all text-[var(--text-muted)]">SHA-256: {item.sha256}</div>
               </div>
+
+              <div class="mt-5 flex flex-wrap items-center gap-2.5">
+                {isReady ? (
+                  <a href={item.downloadUrl} rel="noopener noreferrer" class="pb-btn-primary text-sm">
+                    {item.ctaLabel}
+                  </a>
+                ) : (
+                  <span class="pb-status-pending" aria-disabled="true">
+                    Build Pending
+                  </span>
+                )}
+                <a href={`/install/${key}`} class="pb-btn-secondary text-sm">
+                  Install Guide
+                </a>
+                {isReady && (
+                  <button
+                    type="button"
+                    class="pb-copy-btn"
+                    data-copy-text={`${item.sha256}  ${item.filename}`}
+                    aria-label={`Copy ${item.label} SHA-256 checksum`}
+                  >
+                    Copy SHA-256
+                  </button>
+                )}
+              </div>
+
+              {altPackages.length > 0 && (
+                <details class="mt-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-xs">
+                  <summary class="cursor-pointer select-none font-semibold text-[var(--text-primary)]">
+                    Other formats &amp; architectures ({altPackages.length})
+                  </summary>
+                  <ul class="mt-3 space-y-2 border-t border-[var(--border-subtle)] pt-3">
+                    {altPackages.map((pkg) => (
+                      <li class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="min-w-0">
+                          <div class="font-semibold text-[var(--text-primary)]">
+                            {pkg.label} <span class="font-mono font-normal text-[var(--text-muted)]">· {pkg.size}</span>
+                          </div>
+                          <div class="text-[var(--text-secondary)]">{pkg.detail}</div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                          <a
+                            href={pkg.url}
+                            rel="noopener noreferrer"
+                            class="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 font-semibold text-[var(--accent)] hover:border-[var(--accent)]"
+                          >
+                            Download
+                          </a>
+                          <button
+                            type="button"
+                            class="pb-copy-btn"
+                            data-copy-text={`${pkg.sha256}  ${pkg.filename}`}
+                            aria-label={`Copy ${pkg.filename} SHA-256 checksum`}
+                          >
+                            SHA
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
             </div>
 
-            <div class="mt-5 flex flex-wrap items-center gap-2.5">
-              {isReady ? (
-                <a href={releases.githubReleaseTagUrl} target="_blank" rel="noopener noreferrer" class="pb-btn-primary text-sm">
-                  Download via GitHub Releases
-                </a>
-              ) : (
-                <span class="pb-status-pending" aria-disabled="true">
-                  Apple Silicon Build Pending
-                </span>
-              )}
-              <a href={`/install/${key}`} class="pb-btn-secondary text-sm">
-                Install Guide
-              </a>
-              {isReady && (
-                <button
-                  type="button"
-                  class="pb-copy-btn"
-                  data-copy-text={`${item.sha256}  ${item.filename}`}
-                  aria-label={`Copy ${item.label} SHA-256 checksum`}
-                >
-                  Copy SHA-256
-                </button>
-              )}
-            </div>
+            {item.sources.length > 0 && (
+              <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-3.5 text-xs">
+                <span class="font-mono text-[var(--text-muted)]">Other sources:</span>
+                {item.sources.map((src) =>
+                  src.status === 'live' && src.url ? (
+                    <a
+                      href={src.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-0.5 font-semibold text-[var(--accent)] hover:border-[var(--accent)]"
+                    >
+                      {src.name} &nearr;
+                    </a>
+                  ) : (
+                    <span class="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
+                      {src.name} · {src.note}
+                    </span>
+                  )
+                )}
+              </div>
+            )}
           </article>
         );
       })}
@@ -143,6 +203,14 @@ const downloadsJsonLd = [
             class="pb-btn-secondary py-1.5 text-xs"
           >
             Open SHA256SUMS.txt
+          </a>
+          <a
+            href={releases.githubReleaseTagUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="pb-btn-secondary py-1.5 text-xs"
+          >
+            GitHub Release, SBOMs &amp; Cosign &nearr;
           </a>
         </div>
       </div>
@@ -184,13 +252,13 @@ const downloadsJsonLd = [
             <button
               type="button"
               class="pb-copy-btn"
-              data-copy-text="Get-FileHash .\peerbolt-windows-x64.zip -Algorithm SHA256"
+              data-copy-text="Get-FileHash .\peerbolt-windows-x64-setup.exe -Algorithm SHA256"
               aria-label="Copy Windows PowerShell hash command"
             >
               Copy
             </button>
           </div>
-          <pre><code>Get-FileHash .\peerbolt-windows-x64.zip -Algorithm SHA256</code></pre>
+          <pre><code>Get-FileHash .\peerbolt-windows-x64-setup.exe -Algorithm SHA256</code></pre>
         </div>
 
         <div class="pb-doc-code m-0">
@@ -215,7 +283,7 @@ const downloadsJsonLd = [
       <div class="pb-card p-6">
         <h2 class="text-lg font-bold text-[var(--text-primary)]">App Stores &amp; Reproducible Packagers</h2>
         <p class="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
-          Google Play and F-Droid distribution packages are prepared alongside GitHub Releases. Packagers (F-Droid, Flatpak, Debian, Arch) can strip optional update checks and anonymous stats completely at compile time:
+          Google Play and F-Droid distribution packages are prepared alongside direct downloads. Packagers (F-Droid, Flatpak, Debian, Arch) can strip optional update checks and anonymous stats completely at compile time:
         </p>
         <div class="pb-doc-code mt-3">
           <div class="pb-doc-code-bar">

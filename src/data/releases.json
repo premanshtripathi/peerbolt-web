@@ -7,35 +7,224 @@
   "artifacts": {
     "android": {
       "label": "Android (ARM64)",
+      "ctaLabel": "Download APK (ARM64)",
       "filename": "peerbolt-android-arm64.apk",
       "size": "28.5 MB",
       "sha256": "65d4bd191c14d3f51fadd4d3877891d6c7fa94a0285e2ce83e44b0e3730acf87",
-      "requirements": "Android 8.0+ (arm64-v8a, 16 KB ELF page-aligned \u00b7 APK & Play AAB)",
-      "status": "ready"
+      "downloadUrl": "https://github.com/premanshtripathi/peerbolt/releases/download/v0.1.0/peerbolt-android-arm64.apk",
+      "requirements": "Android 8.0+ (arm64-v8a, 16 KB ELF page-aligned · Direct APK)",
+      "status": "ready",
+      "packages": [
+        {
+          "label": "Android APK (ARM64)",
+          "detail": "Direct install for phones & tablets (arm64-v8a)",
+          "filename": "peerbolt-android-arm64.apk",
+          "size": "28.5 MB",
+          "sha256": "65d4bd191c14d3f51fadd4d3877891d6c7fa94a0285e2ce83e44b0e3730acf87",
+          "url": "https://github.com/premanshtripathi/peerbolt/releases/download/v0.1.0/peerbolt-android-arm64.apk",
+          "recommended": true
+        }
+      ],
+      "sources": [
+        {
+          "name": "Google Play",
+          "status": "coming-soon",
+          "url": "https://play.google.com/store/apps/details?id=in.premansh.peerbolt",
+          "note": "Testing"
+        },
+        {
+          "name": "F-Droid",
+          "status": "planned",
+          "url": null,
+          "note": "Planned"
+        }
+      ]
     },
     "linux": {
       "label": "Linux (x64 & ARM64)",
-      "filename": "peerbolt-linux-x64.tar.gz",
-      "size": "18.2 MB",
-      "sha256": "10d5ee962568cf887c76b7cbe1490218a08310f0ce2ea7ef05117ce20077c658",
-      "requirements": "Linux x64 & ARM64 (GLIBC 2.35+, GTK3, libsecret \u00b7 DEB, RPM, AppImage & Tarball)",
-      "status": "ready"
+      "ctaLabel": "Download AppImage (x64)",
+      "filename": "peerbolt-linux-x64.AppImage",
+      "size": "17.4 MB",
+      "sha256": "9a006d603188f8091f9368bc633802802f87dd8220ee50fb5b1ed2182b324e9e",
+      "downloadUrl": "https://github.com/premanshtripathi/peerbolt/releases/download/v0.1.0/peerbolt-linux-x64.AppImage",
+      "requirements": "Linux x64 & ARM64 (GLIBC 2.35+, GTK3, libsecret · AppImage, DEB, RPM & Tarball)",
+      "status": "ready",
+      "packages": [
+        {
+          "label": "x64 AppImage",
+          "detail": "Works on any x64 distro (Ubuntu, Fedora, Arch)",
+          "filename": "peerbolt-linux-x64.AppImage",
+          "size": "17.4 MB",
+          "sha256": "9a006d603188f8091f9368bc633802802f87dd8220ee50fb5b1ed2182b324e9e",
+          "url": "https://github.com/premanshtripathi/peerbolt/releases/download/v0.1.0/peerbolt-linux-x64.AppImage",
+          "recommended": true
+        },
+        {
+          "label": "x64 DEB",
+          "detail": "Ubuntu, Debian, Linux Mint, Pop!_OS",
+          "filename": "peerbolt-linux-x64.deb",
+          "size": "18.5 MB",
+          "sha256": "2f2ef73a44daea5fd44b59808898e2bdcbf1e67910546043801fdb824ca4dd18",
+          "url": "https://github.com/premanshtripathi/peerbolt/releases/download/v0.1.0/peerbolt-linux-x64.deb",
+          "recommended": false
+        },
+        {
+          "label": "x64 RPM",
+          "detail": "Fedora, RHEL, Rocky, openSUSE",
+          "filename": "peerbolt-linux-x64.rpm",
+          "size": "19.1 MB",
+          "sha256": "1ffd234026495602221e3be09d6678a5155f242b25350d96320e7e7751ec7bff",
+          "url": "https://github.com/premanshtripathi/peerbolt/releases/download/v0.1.0/peerbolt-linux-x64.rpm",
+          "recommended": false
+        },
+        {
+          "label": "x64 Tarball (.tar.gz)",
+          "detail": "Portable archive with GUI + CLI",
+          "filename": "peerbolt-linux-x64.tar.gz",
+          "size": "18.2 MB",
+          "sha256": "10d5ee962568cf887c76b7cbe1490218a08310f0ce2ea7ef05117ce20077c658",
+          "url": "https://github.com/premanshtripathi/peerbolt/releases/download/v0.1.0/peerbolt-linux-x64.tar.gz",
+          "recommended": false
+        },
+        {
+          "label": "ARM64 DEB",
+          "detail": "Debian / Ubuntu ARM64 (Raspberry Pi, SBCs)",
+          "filename": "peerbolt-linux-arm64.deb",
+          "size": "18.3 MB",
+          "sha256": "e45610b1d2385ae49d00e4b0d48b15107771fff83922fb80be46a32b78e45dd8",
+          "url": "https://github.com/premanshtripathi/peerbolt/releases/download/v0.1.0/peerbolt-linux-arm64.deb",
+          "recommended": false
+        },
+        {
+          "label": "ARM64 RPM",
+          "detail": "Fedora / RHEL ARM64",
+          "filename": "peerbolt-linux-arm64.rpm",
+          "size": "18.7 MB",
+          "sha256": "d10688a69f1231dccff7d1d705706807efc1f025cfb22a9c7cc85f5003e07e0c",
+          "url": "https://github.com/premanshtripathi/peerbolt/releases/download/v0.1.0/peerbolt-linux-arm64.rpm",
+          "recommended": false
+        },
+        {
+          "label": "ARM64 AppImage",
+          "detail": "Universal ARM64 Linux",
+          "filename": "peerbolt-linux-arm64.AppImage",
+          "size": "16.9 MB",
+          "sha256": "1851ceb87ee73bff64cf5acfef07759551c7d7c09c97e8ee73b74af3c0275d0e",
+          "url": "https://github.com/premanshtripathi/peerbolt/releases/download/v0.1.0/peerbolt-linux-arm64.AppImage",
+          "recommended": false
+        },
+        {
+          "label": "ARM64 Tarball (.tar.gz)",
+          "detail": "Portable ARM64 archive",
+          "filename": "peerbolt-linux-arm64.tar.gz",
+          "size": "17.7 MB",
+          "sha256": "3848e095db7070db649a4424e4c5db43eac8a7a0b8dda21c16226e622b768932",
+          "url": "https://github.com/premanshtripathi/peerbolt/releases/download/v0.1.0/peerbolt-linux-arm64.tar.gz",
+          "recommended": false
+        }
+      ],
+      "sources": [
+        {
+          "name": "Flathub / AUR",
+          "status": "planned",
+          "url": null,
+          "note": "Planned"
+        }
+      ]
     },
     "windows": {
       "label": "Windows (x64 & ARM64)",
-      "filename": "peerbolt-windows-x64.zip",
-      "size": "20.2 MB",
-      "sha256": "353c58062bc169e260d9aee1dd23fec24111bd71987fca17cd9fb25501592f94",
-      "requirements": "Windows 10 / 11 (x64 & ARM64 \u00b7 Inno Setup EXE & Portable Zip)",
-      "status": "ready"
+      "ctaLabel": "Download Installer (.exe)",
+      "filename": "peerbolt-windows-x64-setup.exe",
+      "size": "14.1 MB",
+      "sha256": "f26282470bb1384bef82df1deca565b5e4beeed66b150af17f2a767b5502bc8c",
+      "downloadUrl": "https://github.com/premanshtripathi/peerbolt/releases/download/v0.1.0/peerbolt-windows-x64-setup.exe",
+      "requirements": "Windows 10 / 11 (x64 & ARM64 · Inno Setup Installer & Portable ZIP)",
+      "status": "ready",
+      "packages": [
+        {
+          "label": "x64 Installer (.exe)",
+          "detail": "Standard Windows installer (64-bit PCs)",
+          "filename": "peerbolt-windows-x64-setup.exe",
+          "size": "14.1 MB",
+          "sha256": "f26282470bb1384bef82df1deca565b5e4beeed66b150af17f2a767b5502bc8c",
+          "url": "https://github.com/premanshtripathi/peerbolt/releases/download/v0.1.0/peerbolt-windows-x64-setup.exe",
+          "recommended": true
+        },
+        {
+          "label": "x64 Portable (.zip)",
+          "detail": "No-install archive for 64-bit PCs",
+          "filename": "peerbolt-windows-x64.zip",
+          "size": "20.2 MB",
+          "sha256": "353c58062bc169e260d9aee1dd23fec24111bd71987fca17cd9fb25501592f94",
+          "url": "https://github.com/premanshtripathi/peerbolt/releases/download/v0.1.0/peerbolt-windows-x64.zip",
+          "recommended": false
+        },
+        {
+          "label": "ARM64 Installer (.exe)",
+          "detail": "Native installer for Snapdragon / ARM64 PCs",
+          "filename": "peerbolt-windows-arm64-setup.exe",
+          "size": "13.3 MB",
+          "sha256": "5eb950ae8070410b06e3073b152c2fec6554b13b560ded757c80785be2a52ddd",
+          "url": "https://github.com/premanshtripathi/peerbolt/releases/download/v0.1.0/peerbolt-windows-arm64-setup.exe",
+          "recommended": false
+        },
+        {
+          "label": "ARM64 Portable (.zip)",
+          "detail": "No-install archive for ARM64 PCs",
+          "filename": "peerbolt-windows-arm64.zip",
+          "size": "19.1 MB",
+          "sha256": "de30f54f509065df81380ce24bdd6d050f4a7d11f9783afaf073bb9366ddcee2",
+          "url": "https://github.com/premanshtripathi/peerbolt/releases/download/v0.1.0/peerbolt-windows-arm64.zip",
+          "recommended": false
+        }
+      ],
+      "sources": [
+        {
+          "name": "Winget",
+          "status": "planned",
+          "url": null,
+          "note": "Planned"
+        }
+      ]
     },
     "macos": {
       "label": "macOS (Universal arm64 + x86_64)",
+      "ctaLabel": "Download DMG (Universal)",
       "filename": "peerbolt-macos-universal.dmg",
       "size": "37.9 MB",
       "sha256": "0b690014ed697e7deb05c2541205a3e2bdb132a954b2d9b8f20c7f4144983cd2",
-      "requirements": "macOS 13+ Universal (Apple Silicon & Intel \u00b7 DMG & Portable Zip)",
-      "status": "ready"
+      "downloadUrl": "https://github.com/premanshtripathi/peerbolt/releases/download/v0.1.0/peerbolt-macos-universal.dmg",
+      "requirements": "macOS 13+ Universal (Apple Silicon & Intel · DMG & Portable ZIP)",
+      "status": "ready",
+      "packages": [
+        {
+          "label": "Universal DMG",
+          "detail": "Apple Silicon (M1–M4) & Intel Macs",
+          "filename": "peerbolt-macos-universal.dmg",
+          "size": "37.9 MB",
+          "sha256": "0b690014ed697e7deb05c2541205a3e2bdb132a954b2d9b8f20c7f4144983cd2",
+          "url": "https://github.com/premanshtripathi/peerbolt/releases/download/v0.1.0/peerbolt-macos-universal.dmg",
+          "recommended": true
+        },
+        {
+          "label": "Universal Archive (.zip)",
+          "detail": "Standalone PeerBolt.app bundle",
+          "filename": "peerbolt-macos-universal.zip",
+          "size": "33.0 MB",
+          "sha256": "c3d8d356661bbee8ff763f79b3029afab052475463c1b75481cf91616b415d1d",
+          "url": "https://github.com/premanshtripathi/peerbolt/releases/download/v0.1.0/peerbolt-macos-universal.zip",
+          "recommended": false
+        }
+      ],
+      "sources": [
+        {
+          "name": "Homebrew Cask",
+          "status": "planned",
+          "url": null,
+          "note": "Planned"
+        }
+      ]
     }
   }
 }
