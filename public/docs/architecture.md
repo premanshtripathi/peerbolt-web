@@ -40,9 +40,9 @@ flowchart BT
 | :--- | :--- |
 | `pb-proto` | Wire constants (`limits.rs`), 64-byte `Hello`, 128-byte `Beacon`, 20-byte `FrameHeader`, CBOR control payloads, `WireErrorCode`, and canonical wire path rules. Zero internal dependencies. |
 | `pb-crypto` | `X25519` static identities, `Noise_XX` / `Noise_NNpsk0` state machines (`snow`), commit-before-reveal SAS (6-digit + BIP-39 4-word), BLAKE3 streaming & subtree CV folding, `PBT1` trust store, QR URI codec, and Ed25519 `updates.json` signature verification (`ring`). |
-| `pb-net` | OS network interface discovery, link-class ranking (`LinkClass`), UDP `PBB1` beacon broadcast/listen, mDNS (`mdns-sd`), and staggered 50 ms Happy-Eyeballs connection racing. |
-| `pb-storage` | Capability-scoped receive directories (`cap-std`), positional zero-copy I/O, Android SAF (`content://`) & `mediastore://` FD sinks, atomic `.part` rename commits, `PBJ1` append-only resume journals, and OS-aware filename sanitization. |
-| `pb-transfer` | Dual-lane transfer pipeline (`FILE_CHUNK` segmented lane + `PACK_BLOCK` small-file lane), `DeviceMemoryTier` backpressure budgets, adaptive parallelism controller, and bounded Zstd compression. |
+| `pb-net` | OS network interface discovery, link-class ranking (`LinkClass`), per-interface bound UDP `PBB1` beacon broadcast/listen with interface-change grace reconciliation, mDNS (`mdns-sd`), and staggered 50 ms Happy-Eyeballs connection racing. |
+| `pb-storage` | Capability-scoped receive directories (`cap-std`), cross-OS preallocation, Windows VDL sequential reorder buffer (`write_at_tracked`), positional zero-copy I/O, Android SAF (`content://`) & `mediastore://` FD sinks preserving existing targets until finalize, atomic `.pbpart` rename commits with Windows lock retries, `PBJ1` append-only resume journals, and OS-aware filename sanitization. |
+| `pb-transfer` | Dual-lane transfer pipeline (`FILE_CHUNK` segmented lane + `PACK_BLOCK` small-file lane), `.pbpart`/skip-aware storage preflight, `DeviceMemoryTier` backpressure budgets, adaptive parallelism controller, stream-drop `FileEnd`/`SegmentEnd` rescue, fatal storage error propagation, and bounded Zstd compression. |
 | `pb-core` | Session orchestration, incoming visibility enforcement (`Everyone`, `ContactsOnly`, `Hidden`), unauthenticated/session rate limiters, 15-minute ephemeral clipboard sweeper, `PBI1` identity management, and sanitized rolling diagnostics (`peerbolt.log`). |
 | `pb-ffi` | C ABI (`libpeerbolt_ffi`) bridging Rust async runtime to Dart FFI, Android `android_setsocknetwork` binding, and Ed25519 verification entry points. |
 | `pb-cli` | Headless `peerbolt` binary (`send`, `recv`, `discover`, `inspect`, `bench`, `manifest`). |
@@ -92,7 +92,7 @@ Every **2 seconds**, the dynamic parallelism controller evaluates aggregate good
 
 ### 2.5 Pack-Boundary Durability Batching (`pb-storage` + `pb-transfer`)
 
-* **Large-File Segmented Lane:** Uses 64 MiB group-commit flushing in `DurabilityMode::Safe`, finalizing each completed file with `sync_data()` and an atomic `.part` rename.
+* **Large-File Segmented Lane:** Uses cross-OS preallocation (with Windows NTFS VDL sequential reorder buffering via `write_at_tracked`, deferring `SegDone` journal entries until segments flush to disk) and 64 MiB group-commit flushing in `DurabilityMode::Safe`, finalizing each completed file with `sync_data()` and an atomic `.pbpart` rename (with Windows transient lock retries and Android target preservation until finalize).
 * **Small-File Pack Lane (`PACK_BLOCK`):** On Linux local filesystems (`LocalDirStorageProvider`), `DurabilityMode::Safe` finalizes individual member files inside a pack without per-file `fdatasync`/`fsync(dir)` barriers, then executes **one** pack-boundary `libc::syncfs()` on an `O_RDONLY` root directory descriptor (`sync_pack_boundary()`) immediately before committing `PackDone` to `.peerbolt.journal`. This eliminates ~99.8% of serial ext4 journal flushes on 10,000-file trees while preserving atomic pack crash-resume semantics. `DurabilityMode::Paranoid`, Android `ScopedStorageProvider`, Windows, and macOS retain per-file finalize barriers.
 
 ### 2.6 IEC 80000-13 Byte & Speed Unit Alignment
@@ -104,7 +104,7 @@ Both `pb-cli` and the Flutter UI (`app/lib/core/speed_units.dart`) enforce consi
 
 ## 3. C FFI Boundary (`pb-ffi`)
 
-`core/crates/pb-ffi/src/c_api.rs` exposes a **40-symbol** JSON-envelope C ABI consumed by Dart's `dart:ffi` (`app/lib/bridge_generated/pb_ffi_bindings.dart`, binding 39 symbols plus native-only `pb_ffi_register_keywrap_callbacks`).
+`core/crates/pb-ffi/src/c_api.rs` exposes a **41-symbol** JSON-envelope C ABI consumed by Dart's `dart:ffi` (`app/lib/bridge_generated/pb_ffi_bindings.dart`, binding 40 symbols plus native-only `pb_ffi_register_keywrap_callbacks`).
 
 * **Memory Ownership Rule:** Every function returning `*mut c_char` allocates a NUL-terminated UTF-8 JSON string owned by Rust. Dart MUST copy the string and immediately release it by calling `pb_ffi_free_string(ptr)`.
 * **Primary C ABI Surface:**
@@ -121,7 +121,7 @@ Each platform implements only the OS primitives Rust cannot access portably:
 
 | Platform | Native Source Files | Responsibilities |
 | :--- | :--- | :--- |
-| **Android (Kotlin)** | `MainActivity.kt`, `TransferPlatformPlugin.kt`, `AndroidStorageBridge.kt`, `TransferService.kt`, `ClipboardTileService.kt`, `ClipboardTileActivity.kt`, `NotificationActionReceiver.kt`, `QrScannerActivity.kt` | Android Keystore identity wrapping, Storage Access Framework (`ACTION_OPEN_DOCUMENT_TREE` pre-creating `Download/PeerBolt`) zero-copy file descriptors, Foreground Service + WakeLock lifecycle, Quick Settings clipboard tile, interactive notification actions, ZXing QR scanning, and Wi-Fi link speed hints (without storing SSID/BSSID). |
+| **Android (Kotlin)** | `MainActivity.kt`, `TransferPlatformPlugin.kt`, `AndroidStorageBridge.kt`, `TransferService.kt`, `ClipboardTileService.kt`, `ClipboardTileActivity.kt`, `NotificationActionReceiver.kt`, `QrScannerActivity.kt`, `data_extraction_rules.xml`, `full_backup_content.xml` | Android Keystore identity wrapping (excluded from Auto Backup / device transfers to prevent keystore mismatch), Storage Access Framework (`ACTION_OPEN_DOCUMENT_TREE` pre-creating `Download/PeerBolt`) zero-copy file descriptors, Foreground Service + WakeLock lifecycle, Quick Settings clipboard tile, interactive notification actions, ZXing QR scanning, and Wi-Fi link speed hints (without storing SSID/BSSID). |
 | **Linux (C++ / GTK)** | `main.cc`, `my_application.cc`, `my_application.h`, `linux_platform_plugin.cc`, `linux_platform_plugin.h` | Linux Secret Service (`libsecret`) identity keywrap, GTK window/tray lifecycle, and desktop file reveal. |
 | **Windows (C++ / Win32)** | `firewall_and_dpapi_plugin.cpp`, `windows_notifications.cpp`, `flutter_window.cpp`, `win32_window.cpp` | Windows DPAPI (`CryptProtectData` / `CryptUnprotectData`) keywrap, native Windows toast notifications, and firewall rule integration. |
 | **macOS (Swift)** | `AppDelegate.swift`, `MainFlutterWindow.swift`, `PeerBoltPlugin.swift` | macOS Keychain Services keywrap (with ad-hoc Login Keychain fallback), App Sandbox bookmark handling, and Finder reveal. |
@@ -135,7 +135,7 @@ All binary persistence formats carry explicit 8-byte versioned headers (`magic[4
 
 | Artifact | Magic / Format | Purpose & Security Invariant |
 | :--- | :--- | :--- |
-| `identity.key.wrapped` | `PBI1` v1 (OS-wrapped) | Device X25519 private key wrapped by OS secure storage. **Release builds fail closed** (`require_wrapped_identity = true`) and display a recovery UI rather than silently writing plaintext keys. |
+| `identity.key.wrapped` | `PBI1` v1 (OS-wrapped) | Device X25519 private key wrapped by OS secure storage (excluded from Android Auto Backup via `data_extraction_rules.xml` / `full_backup_content.xml`). **Release builds fail closed** (`require_wrapped_identity = true`) and offer an explicit confirmed **Reset Device Identity** recovery flow rather than silently writing plaintext keys. |
 | `trust.bin` | `PBT1` v1 | Paired peer public keys, trust levels (`Unknown`, `Verified`, `Trusted`, `Blocked`), and per-peer `AutoAcceptPolicy`. |
 | `.peerbolt.journal` | `PBJ1` v1 (+ 57 B CRC32C records) | Crash-safe resume state (stored in app-private storage on Android SAF builds, or in the destination folder on desktop). |
 | `clipboard_pending/` | Ephemeral directory | Incoming clipboard text/images/files isolated from Downloads/Gallery with a background **15-minute TTL sweeper** (`pb-core/src/engine.rs`) unless explicitly saved via **Save to Downloads**. |

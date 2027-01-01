@@ -2,7 +2,7 @@
 
 Canonical Website: [https://peerbolt.premansh.in](https://peerbolt.premansh.in)
 Source Repository: [https://github.com/premanshtripathi/peerbolt](https://github.com/premanshtripathi/peerbolt)
-Version: 0.0.1-dev (pre-release)
+Version: 0.1.0 (stable)
 Author: Premansh Tripathi ([https://premansh.in](https://premansh.in))
 License: GNU GPLv3 (GPL-3.0-only) with Non-Exclusive CLA
 Network Ports: TCP 41330-41349 (Encrypted Control/Data), UDP 41318 (LAN Beacon PBB1), UDP 5353 (mDNS)
@@ -64,9 +64,9 @@ flowchart BT
 | :--- | :--- |
 | `pb-proto` | Wire constants (`limits.rs`), 64-byte `Hello`, 128-byte `Beacon`, 20-byte `FrameHeader`, CBOR control payloads, `WireErrorCode`, and canonical wire path rules. Zero internal dependencies. |
 | `pb-crypto` | `X25519` static identities, `Noise_XX` / `Noise_NNpsk0` state machines (`snow`), commit-before-reveal SAS (6-digit + BIP-39 4-word), BLAKE3 streaming & subtree CV folding, `PBT1` trust store, QR URI codec, and Ed25519 `updates.json` signature verification (`ring`). |
-| `pb-net` | OS network interface discovery, link-class ranking (`LinkClass`), UDP `PBB1` beacon broadcast/listen, mDNS (`mdns-sd`), and staggered 50 ms Happy-Eyeballs connection racing. |
-| `pb-storage` | Capability-scoped receive directories (`cap-std`), positional zero-copy I/O, Android SAF (`content://`) & `mediastore://` FD sinks, atomic `.part` rename commits, `PBJ1` append-only resume journals, and OS-aware filename sanitization. |
-| `pb-transfer` | Dual-lane transfer pipeline (`FILE_CHUNK` segmented lane + `PACK_BLOCK` small-file lane), `DeviceMemoryTier` backpressure budgets, adaptive parallelism controller, and bounded Zstd compression. |
+| `pb-net` | OS network interface discovery, link-class ranking (`LinkClass`), per-interface bound UDP `PBB1` beacon broadcast/listen with interface-change grace reconciliation, mDNS (`mdns-sd`), and staggered 50 ms Happy-Eyeballs connection racing. |
+| `pb-storage` | Capability-scoped receive directories (`cap-std`), cross-OS preallocation, Windows VDL sequential reorder buffer (`write_at_tracked`), positional zero-copy I/O, Android SAF (`content://`) & `mediastore://` FD sinks preserving existing targets until finalize, atomic `.pbpart` rename commits with Windows lock retries, `PBJ1` append-only resume journals, and OS-aware filename sanitization. |
+| `pb-transfer` | Dual-lane transfer pipeline (`FILE_CHUNK` segmented lane + `PACK_BLOCK` small-file lane), `.pbpart`/skip-aware storage preflight, `DeviceMemoryTier` backpressure budgets, adaptive parallelism controller, stream-drop `FileEnd`/`SegmentEnd` rescue, fatal storage error propagation, and bounded Zstd compression. |
 | `pb-core` | Session orchestration, incoming visibility enforcement (`Everyone`, `ContactsOnly`, `Hidden`), unauthenticated/session rate limiters, 15-minute ephemeral clipboard sweeper, `PBI1` identity management, and sanitized rolling diagnostics (`peerbolt.log`). |
 | `pb-ffi` | C ABI (`libpeerbolt_ffi`) bridging Rust async runtime to Dart FFI, Android `android_setsocknetwork` binding, and Ed25519 verification entry points. |
 | `pb-cli` | Headless `peerbolt` binary (`send`, `recv`, `discover`, `inspect`, `bench`, `manifest`). |
@@ -116,7 +116,7 @@ Every **2 seconds**, the dynamic parallelism controller evaluates aggregate good
 
 ### 2.5 Pack-Boundary Durability Batching (`pb-storage` + `pb-transfer`)
 
-* **Large-File Segmented Lane:** Uses 64 MiB group-commit flushing in `DurabilityMode::Safe`, finalizing each completed file with `sync_data()` and an atomic `.part` rename.
+* **Large-File Segmented Lane:** Uses cross-OS preallocation (with Windows NTFS VDL sequential reorder buffering via `write_at_tracked`, deferring `SegDone` journal entries until segments flush to disk) and 64 MiB group-commit flushing in `DurabilityMode::Safe`, finalizing each completed file with `sync_data()` and an atomic `.pbpart` rename (with Windows transient lock retries and Android target preservation until finalize).
 * **Small-File Pack Lane (`PACK_BLOCK`):** On Linux local filesystems (`LocalDirStorageProvider`), `DurabilityMode::Safe` finalizes individual member files inside a pack without per-file `fdatasync`/`fsync(dir)` barriers, then executes **one** pack-boundary `libc::syncfs()` on an `O_RDONLY` root directory descriptor (`sync_pack_boundary()`) immediately before committing `PackDone` to `.peerbolt.journal`. This eliminates ~99.8% of serial ext4 journal flushes on 10,000-file trees while preserving atomic pack crash-resume semantics. `DurabilityMode::Paranoid`, Android `ScopedStorageProvider`, Windows, and macOS retain per-file finalize barriers.
 
 ### 2.6 IEC 80000-13 Byte & Speed Unit Alignment
@@ -128,7 +128,7 @@ Both `pb-cli` and the Flutter UI (`app/lib/core/speed_units.dart`) enforce consi
 
 ## 3. C FFI Boundary (`pb-ffi`)
 
-`core/crates/pb-ffi/src/c_api.rs` exposes a **40-symbol** JSON-envelope C ABI consumed by Dart's `dart:ffi` (`app/lib/bridge_generated/pb_ffi_bindings.dart`, binding 39 symbols plus native-only `pb_ffi_register_keywrap_callbacks`).
+`core/crates/pb-ffi/src/c_api.rs` exposes a **41-symbol** JSON-envelope C ABI consumed by Dart's `dart:ffi` (`app/lib/bridge_generated/pb_ffi_bindings.dart`, binding 40 symbols plus native-only `pb_ffi_register_keywrap_callbacks`).
 
 * **Memory Ownership Rule:** Every function returning `*mut c_char` allocates a NUL-terminated UTF-8 JSON string owned by Rust. Dart MUST copy the string and immediately release it by calling `pb_ffi_free_string(ptr)`.
 * **Primary C ABI Surface:**
@@ -145,7 +145,7 @@ Each platform implements only the OS primitives Rust cannot access portably:
 
 | Platform | Native Source Files | Responsibilities |
 | :--- | :--- | :--- |
-| **Android (Kotlin)** | `MainActivity.kt`, `TransferPlatformPlugin.kt`, `AndroidStorageBridge.kt`, `TransferService.kt`, `ClipboardTileService.kt`, `ClipboardTileActivity.kt`, `NotificationActionReceiver.kt`, `QrScannerActivity.kt` | Android Keystore identity wrapping, Storage Access Framework (`ACTION_OPEN_DOCUMENT_TREE` pre-creating `Download/PeerBolt`) zero-copy file descriptors, Foreground Service + WakeLock lifecycle, Quick Settings clipboard tile, interactive notification actions, ZXing QR scanning, and Wi-Fi link speed hints (without storing SSID/BSSID). |
+| **Android (Kotlin)** | `MainActivity.kt`, `TransferPlatformPlugin.kt`, `AndroidStorageBridge.kt`, `TransferService.kt`, `ClipboardTileService.kt`, `ClipboardTileActivity.kt`, `NotificationActionReceiver.kt`, `QrScannerActivity.kt`, `data_extraction_rules.xml`, `full_backup_content.xml` | Android Keystore identity wrapping (excluded from Auto Backup / device transfers to prevent keystore mismatch), Storage Access Framework (`ACTION_OPEN_DOCUMENT_TREE` pre-creating `Download/PeerBolt`) zero-copy file descriptors, Foreground Service + WakeLock lifecycle, Quick Settings clipboard tile, interactive notification actions, ZXing QR scanning, and Wi-Fi link speed hints (without storing SSID/BSSID). |
 | **Linux (C++ / GTK)** | `main.cc`, `my_application.cc`, `my_application.h`, `linux_platform_plugin.cc`, `linux_platform_plugin.h` | Linux Secret Service (`libsecret`) identity keywrap, GTK window/tray lifecycle, and desktop file reveal. |
 | **Windows (C++ / Win32)** | `firewall_and_dpapi_plugin.cpp`, `windows_notifications.cpp`, `flutter_window.cpp`, `win32_window.cpp` | Windows DPAPI (`CryptProtectData` / `CryptUnprotectData`) keywrap, native Windows toast notifications, and firewall rule integration. |
 | **macOS (Swift)** | `AppDelegate.swift`, `MainFlutterWindow.swift`, `PeerBoltPlugin.swift` | macOS Keychain Services keywrap (with ad-hoc Login Keychain fallback), App Sandbox bookmark handling, and Finder reveal. |
@@ -159,7 +159,7 @@ All binary persistence formats carry explicit 8-byte versioned headers (`magic[4
 
 | Artifact | Magic / Format | Purpose & Security Invariant |
 | :--- | :--- | :--- |
-| `identity.key.wrapped` | `PBI1` v1 (OS-wrapped) | Device X25519 private key wrapped by OS secure storage. **Release builds fail closed** (`require_wrapped_identity = true`) and display a recovery UI rather than silently writing plaintext keys. |
+| `identity.key.wrapped` | `PBI1` v1 (OS-wrapped) | Device X25519 private key wrapped by OS secure storage (excluded from Android Auto Backup via `data_extraction_rules.xml` / `full_backup_content.xml`). **Release builds fail closed** (`require_wrapped_identity = true`) and offer an explicit confirmed **Reset Device Identity** recovery flow rather than silently writing plaintext keys. |
 | `trust.bin` | `PBT1` v1 | Paired peer public keys, trust levels (`Unknown`, `Verified`, `Trusted`, `Blocked`), and per-peer `AutoAcceptPolicy`. |
 | `.peerbolt.journal` | `PBJ1` v1 (+ 57 B CRC32C records) | Crash-safe resume state (stored in app-private storage on Android SAF builds, or in the destination folder on desktop). |
 | `clipboard_pending/` | Ephemeral directory | Incoming clipboard text/images/files isolated from Downloads/Gallery with a background **15-minute TTL sweeper** (`pb-core/src/engine.rs`) unless explicitly saved via **Save to Downloads**. |
@@ -328,7 +328,7 @@ Every Layer 3 message begins with a fixed 20-byte header (`pb-proto/src/frame.rs
 | `0x22` | `PONG` | Both | `0` | Nonce | Timestamp echo + receiver telemetry/stats |
 | `0x23` | `ERROR` | Both | Unit or `0` | `0` | CBOR `{ code, detail }` |
 | `0x30` | `SESSION_END` | Both | `0` | `0` | CBOR terminal summary totals (files, bytes, failures) |
-| `0xE0..=0xEF` | `Extension(u8)` | Both | Extension-defined | Extension-defined | Forward-compatible ignorable extension frames (e.g., `0xE1`/`0xE2` link speed test) |
+| `0xE0..=0xEF` | `Extension(u8)` | Both | Extension-defined | Extension-defined | Forward-compatible ignorable extension frames (e.g., `0xE1`/`0xE2` memory-only link speed test, up to 64 GiB) |
 
 ### 4.4 Golden Worked Vector (Appendix D.3)
 
@@ -390,7 +390,7 @@ stateDiagram-v2
 4. **Offer:** `OFFER` / `OFFER_REPLY` negotiated **before** any manifest pages are sent—declining an offer never leaks filenames or directory structure.
 5. **Manifest:** Paged `MANIFEST_PAGE` / `MANIFEST_ACK` (window of 8 pages, up to 4 ahead; max 4,096 entries or 1 MiB per page). Every path is validated before disk I/O.
 6. **Stream:** Parallel `JoinData` (`Noise_NNpsk0`) workers pull atomic units from a shared queue (`FILE_CHUNK` for files `>= 1 MiB` in 8 MiB segments; `PACK_BLOCK` for small files `< 1 MiB`—zero `.tar` overhead). `SEGMENT_END` carries 32-byte BLAKE3 chaining values; receiver replies with `UNIT_COMMIT` once durable.
-7. **Verify:** On `FILE_END`, receiver folds verified 8 MiB segment chaining values into the BLAKE3 root hash (holding back the final segment for streaming root folding), `fsync`s, atomically renames the `.part` file, and sends `FILE_VERIFIED`.
+7. **Verify:** On `FILE_END`, receiver folds verified 8 MiB segment chaining values into the BLAKE3 root hash (holding back the final segment for streaming root folding), `fsync`s, atomically renames the `.pbpart` file, and sends `FILE_VERIFIED`.
 8. **Finish:** `SESSION_END` exchanges final totals and cleans up the sidecar journal.
 
 **Side States:**
@@ -468,20 +468,21 @@ The `peerbolt` headless command-line tool (`core/crates/pb-cli`) exposes the sam
 ## Global Usage
 
 ```text
-Usage: peerbolt <COMMAND>
+Usage: peerbolt [OPTIONS] <COMMAND>
 
 Commands:
   send      Send files to a target device (IP:PORT or peerbolt:// QR URI)
   recv      Receive files from a sender
   discover  Scan local interfaces and discover nearby peers
   inspect   Inspect raw hex packets (Hello, Beacon, FrameHeader)
-  bench     Run automated performance benchmarks (micro, large file, small file pack)
+  bench     Prepare reusable on-disk corpora and run clean localhost benchmarks
   manifest  Offline Ed25519 keygen, signing, and verification for updates.json manifests
   help      Print this message or the help of the given subcommand(s)
 
 Options:
-  -h, --help     Print help
-  -V, --version  Print version
+      --worker-threads <WORKER_THREADS>  Override Tokio async worker thread count (0 = all logical CPU cores) [default: 0]
+  -h, --help                             Print help
+  -V, --version                          Print version
 ```
 
 ---
@@ -591,48 +592,77 @@ Expected fields: `type = 0x10 (FILE_CHUNK)`, `flags = 0x00`, `reserved = 0x0000`
 
 ### `peerbolt bench`
 
-Runs an automated local loopback benchmark suite covering micro/crypto overhead, large-file segmented streaming (`FILE_CHUNK`), and small-file packed streaming (`PACK_BLOCK`).
+Prepares deterministic on-disk corpora and runs strictly isolated cross-OS benchmarks (`B1`–`B7`) with cache-eviction and cooldown barriers, structured JSON report export, and Markdown side-by-side comparison. Legacy inline flags (`-l`, `-s`, `-c`) remain supported for quick smoke runs and `tools/bisect_perf.sh`.
 
 ```text
-Usage: peerbolt bench [OPTIONS]
+Usage: peerbolt bench [OPTIONS] [COMMAND]
+
+Commands:
+  prepare  Generate deterministic benchmark files on disk if not already created
+  run      Run strictly isolated cross-OS benchmarks (B1-B7) with cache flush & cooldown barriers
+  compare  Compare one or more JSON benchmark reports side by side as a Markdown table
+  clean    Delete prepared benchmark files and scratch directories from disk
+  help     Print this message or the help of the given subcommand(s)
 
 Options:
-  -l, --large-mb <LARGE_MB>        Size of large file in MiB [default: 128]
-  -s, --small-count <SMALL_COUNT>  Number of small files for pack lane [default: 500]
-  -c, --connections <CONNECTIONS>  Number of parallel data connections [default: 4]
-  -h, --help                       Print help
+      --worker-threads <WORKER_THREADS>  Override Tokio async worker thread count (0 = all logical CPU cores) [default: 0]
+  -l, --large-mb <LARGE_MB>              Legacy inline run: size of large file in MiB [default: 128]
+  -s, --small-count <SMALL_COUNT>        Legacy inline run: number of small files for pack lane [default: 500]
+  -c, --connections <CONNECTIONS>        Legacy inline run: number of parallel data connections [default: 4]
+  -h, --help                             Print help
 ```
 
 #### `peerbolt bench prepare`
 
-Generates a reusable deterministic benchmark corpus on disk (skipping files that already exist unless `--force` is passed) and evicts clean source pages via `POSIX_FADV_DONTNEED` on Linux.
+Generates a reusable deterministic benchmark corpus on disk (skipping valid existing files unless `--force` is passed) and evicts clean source pages where supported.
 
 ```text
 Usage: peerbolt bench prepare [OPTIONS]
 
 Options:
-      --dir <DIR>                  Corpus directory on disk [default: ~/.cache/peerbolt-bench]
-      --profile <PROFILE>          Preset profile: "quick" (128 MiB / 500 files) or "full" (5 GiB / 10,000 files) [default: full]
-  -l, --large-mb <LARGE_MB>        Override large file size in MiB
-  -s, --small-count <SMALL_COUNT>  Override small-file count
-      --force                      Force regeneration even if valid corpus files already exist
+      --dir <DIR>                        Corpus directory on disk (default: ~/.cache/peerbolt-bench or %LOCALAPPDATA%\peerbolt-bench)
+      --worker-threads <WORKER_THREADS>  Override Tokio async worker thread count (0 = all logical CPU cores) [default: 0]
+      --profile <PROFILE>                Preset profile: "quick" (128 MiB / 500 files) or "full" (2 GiB / 5,000 files) [default: full]
+  -l, --large-mb <LARGE_MB>              Override large file size in MiB (default: 128 quick, 2048 full)
+  -s, --small-count <SMALL_COUNT>        Override small-file count (default: 500 quick, 5000 full)
+      --resume-mb <RESUME_MB>            Override B7 resume benchmark file size in MiB (default: 64 quick, 512 full)
+      --force                            Force regeneration even if valid corpus files already exist on disk
 ```
 
 #### `peerbolt bench run`
 
-Runs isolated localhost benchmarks (B2 micro, B3 large file, B4 small-file pack, B5 mixed dual-lane corpus, B6 structured JSON) against the prepared on-disk corpus, clearing caches before and after every pass.
+Runs isolated cross-OS benchmarks across `B1` (RAM link speed & full-pipeline ceiling), `B2` (BLAKE3, Noise AES-GCM/ChaCha20, Zstd microbenchmarks), `B3` (large-file disk Fast/Safe peak + adaptive), `B4` (small-file pack lane), `B5` (mixed dual-lane corpus), `B6` (structured JSON Zstd auto-bypass vs. active), and `B7` (50% journaled resume recovery).
 
 ```text
 Usage: peerbolt bench run [OPTIONS]
 
 Options:
-      --dir <DIR>                  Prepared corpus directory [default: ~/.cache/peerbolt-bench]
-      --profile <PROFILE>          Preset profile expected in corpus ("quick" or "full") [default: full]
-      --stages <STAGES>            Comma-separated stage filter (e.g. b2,b3,b4,b5,b6)
-  -c, --connections <CONNECTIONS>  Parallel streams: 0 = dynamic adaptive scaling, 1..=8 = fixed [default: 0]
-      --durability <DURABILITY>    Durability mode: "safe", "fast", or "both" [default: both]
-      --no-evict                   Skip per-stage POSIX_FADV_DONTNEED eviction
-      --drop-caches                Also flush & drop Linux page/dentry/inode caches per pass (requires root/sudo)
+      --dir <DIR>                        Prepared corpus directory on disk
+      --worker-threads <WORKER_THREADS>  Override Tokio async worker thread count (0 = all logical CPU cores) [default: 0]
+      --profile <PROFILE>                Preset profile expected in corpus: "quick" or "full" [default: full]
+      --stages <STAGES>                  Optional comma-separated stage filter (e.g. b1,b2,b3,b4,b5,b6,b7)
+  -c, --connections <CONNECTIONS>        Parallel data connections: 0 = peak (4) + adaptive (0) & B1 1..8 sweep, 1..=16 = fixed [default: 0]
+      --durability <DURABILITY>          Durability mode for disk transfers: "safe", "fast", or "both" [default: both]
+      --no-evict                         Skip per-stage source cache eviction
+      --drop-caches                      Also drop Linux page/dentry/inode caches (/proc/sys/vm/drop_caches) before each disk pass (requires root/sudo)
+      --cooldown-secs <COOLDOWN_SECS>    Cooldown seconds between isolated disk passes (default: 5 full, 2 quick)
+      --json <JSON>                      Write structured JSON benchmark report to this file path
+      --label <LABEL>                    Label for this machine/OS in JSON reports and comparison tables (e.g. Ubuntu-NVMe)
+```
+
+#### `peerbolt bench compare`
+
+Merges one or more JSON reports generated by `peerbolt bench run --json` into a side-by-side Markdown table.
+
+```text
+Usage: peerbolt bench compare [OPTIONS] <FILES>...
+
+Arguments:
+  <FILES>...  Paths to JSON reports produced by `peerbolt bench run --json`
+
+Options:
+  -m, --markdown <MARKDOWN>              Optional file path to save the generated Markdown table
+      --worker-threads <WORKER_THREADS>  Override Tokio async worker thread count (0 = all logical CPU cores) [default: 0]
 ```
 
 #### `peerbolt bench clean`
@@ -645,9 +675,16 @@ Deletes prepared benchmark corpora and temporary scratch directories from disk (
 # Quick inline loopback check (128 MiB large file, 500 small files, 4 connections)
 peerbolt bench
 
-# Reproducible cold-disk 5 GiB + 10,000-file benchmark (Linux)
+# Reproducible isolated B1-B7 cross-OS benchmark with JSON report (Linux)
 peerbolt bench prepare --profile full
-sudo peerbolt bench run --profile full --dir "$HOME/.cache/peerbolt-bench" --connections 0 --durability both --drop-caches
+sudo peerbolt bench run --profile full --dir "$HOME/.cache/peerbolt-bench" \
+  --connections 0 --durability both --drop-caches \
+  --label "Ubuntu-x64-NVMe" --json ./ubuntu-bench.json
+
+# Compare Linux, Windows, and macOS JSON reports side by side
+peerbolt bench compare ./ubuntu-bench.json ./windows-bench.json ./macos-bench.json \
+  --markdown ./CROSS_OS_BENCHMARKS.md
+
 peerbolt bench clean
 ```
 
@@ -735,11 +772,11 @@ This document details PeerBolt's threat model, cryptographic guarantees, rate-li
 | **Active LAN MitM on First Contact** | Intercepts & rewrites TCP packets during initial pairing | Both 64-byte `Hello` packets are bound into the Noise prologue; **commit-before-reveal SAS** binds dialer's static key + 16-byte nonce in `Hello.sas_commit` before responder reveals its nonce (preventing nonce grinding); QR pairing pins responder's static key out of band. | `pb-proto::hello`, `pb-crypto::sas`, `pb-crypto::qr` |
 | **Metadata Leak on Declined Transfer** | Unwanted peer sends an offer hoping to push or probe | `OFFER` carries only high-level summary counts; `MANIFEST_PAGE` (filenames/paths) is never exchanged until the receiver explicitly accepts via `OFFER_REPLY`. | `pb-core::session` |
 | **Silent Trust Escalation / Rogue Auto-Accept** | Previously accepted one-off peer attempts silent background drop | One-off acceptance never promotes a peer to `Trusted`. Only explicit SAS/QR pairing promotes trust, and `Trusted` peers remain bound by per-device `AutoAcceptPolicy` (default **2 GiB** cap + `NORMATIVE_DENIED_EXTENSIONS`). | `pb-crypto::trust`, `pb-core::engine` |
-| **Path Traversal & Symlink Escape** | Malicious sender sends `../../.bashrc`, absolute paths, NULs, or Windows device names | Strict UTF-8 wire path validation (`<= 4,096 B`, component `<= 255 B`, depth `<= 128`, zero `..`/drive letters/control chars) paired with capability-scoped directory handles (`cap-std`) and atomic `.part` renames. | `pb-proto`, `pb-storage::sanitize`, `pb-storage::scoped` |
+| **Path Traversal & Symlink Escape** | Malicious sender sends `../../.bashrc`, absolute paths, NULs, or Windows device names | Strict UTF-8 wire path validation (`<= 4,096 B`, component `<= 255 B`, depth `<= 128`, zero `..`/drive letters/control chars) paired with capability-scoped directory handles (`cap-std`), target preservation until finalize, and atomic `.pbpart` renames. | `pb-proto`, `pb-storage::sanitize`, `pb-storage::scoped` |
 | **Decompression Bomb** | Sends tiny Zstd frame expanding to gigabytes or allocating 128 MiB decoder window | Decoder caps Zstd window to `MAX_ZSTD_WINDOW_LOG = 22` (4 MiB) and strictly bounds decompressed output against `MAX_FRAME_PAYLOAD` (4 MiB), aborting with `E_LIMIT`. | `pb-transfer::compress` |
 | **Connection Flood / Slowloris / OOM** | Floods TCP `41330-41349` with stalled handshakes or giant manifests | Pre-auth timeouts (`HELLO_TIMEOUT = 5 s`, `WHOLE_HANDSHAKE_TIMEOUT = 10 s`), global/per-IP connection & rate limiters, pre-allocation header length caps, and `DeviceMemoryTier` caps (Mobile: 64 MiB buffer / 1M entries; Desktop: 256 MiB / 10M entries). | `pb-core::limiter`, `pb-core::session`, `pb-transfer::scheduler` |
-| **Plaintext Key Exposure on Disk** | Local attacker or backup reads app data directory | `identity.key.wrapped` (`PBI1`) is encrypted via **Android Keystore**, **Windows DPAPI**, **macOS Keychain**, or **Linux Secret Service (`libsecret`)**. Release builds **fail closed** if OS keywrap is unavailable. | `pb-core::engine`, OS native bridges |
-| **Compromised Update CDN / DNS** | Serves tampered `updates.json` pointing to malware | Production builds embed an offline-generated 64-char hex Ed25519 public key (`UPDATES_MANIFEST_PUBKEY_HEX`) and verify the `peerbolt-updates-manifest-v1\n` domain-separated signature inside `pb-ffi` (`ring::signature::ED25519`), over HTTPS with `followRedirects = false` and response size caps. | `pb-crypto::manifest_sig`, `pb-ffi`, `app/lib/core/brand_config.dart` |
+| **Plaintext Key Exposure on Disk** | Local attacker or backup reads app data directory | `identity.key.wrapped` (`PBI1`) is encrypted via **Android Keystore** (excluded from Android Auto Backup / device transfers via `data_extraction_rules.xml` and `full_backup_content.xml`), **Windows DPAPI**, **macOS Keychain**, or **Linux Secret Service (`libsecret`)**. Release builds **fail closed** if OS keywrap is unavailable and require an explicit confirmed **Reset Device Identity** action to recover from keystore loss. | `pb-core::engine`, OS native bridges |
+| **Compromised Update CDN / DNS** | Serves tampered `updates.json` pointing to malware | Production builds embed an offline-generated 64-char hex Ed25519 public key (`UPDATES_MANIFEST_PUBKEY_HEX`) and verify the `peerbolt-updates-manifest-v1\n` domain-separated signature inside `pb-ffi` (`ring::signature::ED25519`), over HTTPS with automatic redirects disabled (`followRedirects = false`), bounded 2-hop public-HTTPS anti-SSRF redirect validation, and response size caps. | `pb-crypto::manifest_sig`, `pb-ffi`, `app/lib/core/brand_config.dart` |
 | **Dependency Supply Chain** | Vulnerable or license-incompatible Rust crate | Strict `core/deny.toml` policy audited via `cargo-deny` alongside minimal dependency hygiene and 8 `cargo-fuzz` targets (`core/fuzz/` and `fuzz/`). | `core/deny.toml`, `core/fuzz/`, `fuzz/` |
 
 ---
@@ -783,7 +820,7 @@ If a previously paired peer presents a different static X25519 key, PeerBolt rai
 Production builds verify release manifests offline-signed via `peerbolt manifest sign` (see [`docs/CLI.md`](CLI.md)):
 * **Algorithm:** Ed25519 (`ring::signature::ED25519`) over `b"peerbolt-updates-manifest-v1\n" || payload_utf8`.
 * **Key Isolation:** The 32-byte signing seed is kept strictly offline; only the 64-char hex public key is compiled into releases via `--dart-define=UPDATES_MANIFEST_PUBKEY_HEX=<pubkey>`.
-* **Transport Hardening:** HTTPS only, `followRedirects = false`, bounded response body, ETag/304 conditional caching, 12-hour cooldown, and Google Play channel isolation (`DISTRIBUTION_CHANNEL=play` never prompts external APK installs).
+* **Transport Hardening:** HTTPS only, automatic redirects disabled (`followRedirects = false`) with bounded 2-hop public-HTTPS anti-SSRF redirect validation, bounded response body, ETag/304 conditional caching, 12-hour cooldown, and Google Play channel isolation (`DISTRIBUTION_CHANNEL=play` never prompts external APK installs).
 
 * **Key Lifecycle, Rotation & Recovery:**
   * **One Long-Lived Key Across Releases:** A single offline Ed25519 keypair signs `updates.json` across versions so older installed binaries can cryptographically verify future update manifests.
@@ -809,7 +846,7 @@ No LAN tool can eliminate every physical or OS-level threat. Users should be awa
 
 **Product:** PeerBolt (`in.premansh.peerbolt`)  
 **Published URL:** `https://peerbolt.premansh.in/privacy`  
-**Last Updated:** 2026-12-18
+**Last Updated:** 2026-12-28
 
 PeerBolt is designed from the ground up as an **offline-first, serverless, peer-to-peer** file and clipboard sharing application.
 
@@ -829,7 +866,7 @@ To operate reliably, PeerBolt stores the following files locally in your device'
 
 | Local Artifact | Purpose & Retention |
 | :--- | :--- |
-| `identity.key.wrapped` (`PBI1`) | Your device's X25519 key pair, wrapped by OS secure storage (**Android Keystore**, **Windows DPAPI**, **macOS Keychain**, or **Linux Secret Service (`libsecret`)**). |
+| `identity.key.wrapped` (`PBI1`) | Your device's X25519 key pair, wrapped by OS secure storage (**Android Keystore** — explicitly excluded from Android cloud backups and device transfers — **Windows DPAPI**, **macOS Keychain**, or **Linux Secret Service (`libsecret`)**). |
 | `trust.bin` (`PBT1`), `trusted_addrs_v1.json` | Public key fingerprints, per-device auto-accept preferences, and cached last-known LAN addresses for devices you explicitly paired with. |
 | `settings.json`, `history.json` | Display name, language, onboarding state, receive folder (including the persistent Android SAF URI permission scoped strictly to the single folder you select), transfer preferences, and local transfer history. |
 | `.peerbolt.journal` (`PBJ1`) | Append-only binary hashes of completed transfer segments (stored in app-private storage on Android Scoped Storage builds, or inside the receive folder on desktop) so interrupted transfers resume cleanly. Deleted on clean transfer completion. |
@@ -847,7 +884,7 @@ To operate reliably, PeerBolt stores the following files locally in your device'
 ## 3. Optional Static Update Check (`updates.json`)
 
 * Standard builds include a lightweight, read-only check against a static Ed25519-signed `updates.json` manifest hosted over HTTPS (`autoUpdateCheckEnabled`, toggleable in **Settings**).
-* The update check sends **no user ID, device ID, file data, or telemetry payload**—it performs a plain conditional HTTPS `GET` (`ETag`/`304`, 12-hour cooldown, redirects disabled) and compares version strings locally on your device.
+* The update check sends **no user ID, device ID, file data, or telemetry payload**—it performs a plain conditional HTTPS `GET` (`ETag`/`304`, 12-hour cooldown, automatic redirects disabled with bounded 2-hop public-HTTPS validation) and compares version strings locally on your device.
 * **Zero-Network / Packager Builds:** Disabling automatic update checks in Settings or compiling with `--dart-define=DISABLE_UPDATE_CHECK=true` (used by F-Droid and Flatpak builds; see [`docs/BUILD_AND_DEV.md`](BUILD_AND_DEV.md)) removes update-check networking completely.
 
 ---
@@ -921,10 +958,10 @@ This manual covers building PeerBolt from source, running all verification and f
 
 | Platform | Required Packages / SDKs |
 | :--- | :--- |
-| **Linux (Host & Build)** | `clang`, `cmake`, `ninja-build`, `pkg-config`, `libgtk-3-dev`, `libsecret-1-dev`, `liblzma-dev` (Ubuntu/Debian). For portable all-distro tarballs (`GLIBC <= 2.35`), Docker with `ubuntu:22.04`. |
+| **Linux (`x86_64` & `arm64`)** | `clang`, `cmake`, `ninja-build`, `pkg-config`, `libgtk-3-dev`, `liblzma-dev`, `libstdc++-12-dev`, `binutils` (Ubuntu/Debian; `libsecret-1.so.0` is loaded dynamically via `dlopen` at runtime). For portable all-distro packages (`GLIBC <= 2.35`), build inside an `ubuntu:22.04` container; optional `nfpm` (`.deb`/`.rpm`) and `appimagetool` (`.AppImage`). |
 | **Android (on Linux/macOS)** | Android SDK (`compileSdk`/`targetSdk` 36), Android NDK **r27+** (required for 16 KB ELF page alignment), JDK 17, `rustup target add aarch64-linux-android`, and `cargo-ndk` (v4.x). |
-| **Windows (10 / 11)** | Visual Studio 2022 Build Tools (**Desktop development with C++**), Windows 10/11 SDK, and Rust MSVC target (`x86_64-pc-windows-msvc`). |
-| **macOS (Apple Silicon / Intel)** | Xcode Command Line Tools, CocoaPods, and `aarch64-apple-darwin` (and/or `x86_64-apple-darwin`) Rust target. |
+| **Windows 10 / 11 (`x86_64` & `arm64`)** | Visual Studio 2022/2026 Build Tools (**Desktop development with C++**), Windows 10/11 SDK, Rust MSVC target (`x86_64-pc-windows-msvc` or `aarch64-pc-windows-msvc`), and optional **Inno Setup 6** (`ISCC.exe`) for `-setup.exe` installers. |
+| **macOS (Universal `arm64` + `x86_64`)** | Xcode Command Line Tools, CocoaPods, and both `aarch64-apple-darwin` and `x86_64-apple-darwin` Rust targets (merged via `lipo`). |
 
 ---
 
@@ -1038,30 +1075,38 @@ cd ..
 (cd app/android && ./gradlew :app:compileReleaseKotlin :app:testDebugUnitTest)
 ```
 
-### 4.2 Portable Linux (`x86_64`, `GLIBC <= 2.35`)
+### 4.2 Portable Linux (`x86_64` & `arm64`, `GLIBC <= 2.35`)
 
-Building directly on Ubuntu 24.04+ links symbols against `GLIBC 2.38+`, preventing the tarball from running on Ubuntu 22.04, Debian 12, or RHEL 9. Build inside an **Ubuntu 22.04 container** (or equivalent glibc 2.35/2.34 sysroot) for portable binaries:
+Building directly on Ubuntu 24.04+ links newer `GLIBC` symbols (and newer desktop libraries such as `libglycin-2`), preventing binaries from running on Ubuntu 22.04 or Debian 12. Build inside an **`ubuntu:22.04` container** (passing `RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"` on `arm64` for 16 KB page kernels such as Raspberry Pi 5 and Asahi Linux):
 
 ```bash
-# Inside an Ubuntu 22.04 build container (with Rust + Flutter + GTK3/libsecret dev libs):
+# Inside an ubuntu:22.04 container (x64 or arm64):
 (cd core && cargo build --release -p pb-ffi -p pb-cli)
 (cd app && flutter pub get && flutter gen-l10n && flutter build linux --release)
 
-# Verify maximum required GLIBC symbol version
+# Verify maximum required GLIBC symbol version (<= 2.35)
 objdump -T app/build/linux/x64/release/bundle/lib/libpeerbolt_ffi.so \
   | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sort -Vu | tail -n 5
+
+# Build single-file AppImage (GUI by default; `--cli ...` invokes bundled peerbolt-cli)
+bash tools/packaging/linux/build_appimage.sh \
+  app/build/linux/x64/release/bundle \
+  core/target/release/peerbolt \
+  release-artifacts/peerbolt-linux-x64.AppImage
 ```
 
-Desktop integration and firewall helpers are provided under `tools/packaging/linux/`:
-* `in.premansh.peerbolt.desktop` — FreeDesktop `.desktop` launcher entry.
-* `ufw-peerbolt` — UFW application profile (`41330:41349/tcp`, `41318/udp`, `5353/udp`).
-* `firewalld-peerbolt.xml` — `firewalld` service definition.
+Self-contained packaging assets live under `tools/packaging/linux/`:
 
-### 4.3 Windows (`x86_64` Native MSVC Zip)
+- `build_appimage.sh` — FUSE-free `appimagetool` builder supporting both `x86_64` and `aarch64`.
+- `nfpm.yaml` — Builds native **`.deb`** (bundling `/etc/ufw/applications.d/peerbolt` and `libgtk-3-0 | libgtk-3-0t64`) and **`.rpm`** (bundling `/usr/lib/firewalld/services/peerbolt.xml`) installing GUI `/opt/peerbolt/peerbolt` and CLI `/opt/peerbolt/peerbolt-cli` with `/usr/bin/` symlinks.
+- `in.premansh.peerbolt.desktop`, `ufw-peerbolt`, `firewalld-peerbolt.xml` — Desktop entry and firewall profiles (`41330:41349/tcp`, `41318/udp`, `5353/udp`).
 
-Run from PowerShell on Windows 10/11 with Visual Studio Build Tools installed:
+### 4.3 Windows (`x86_64` & `arm64` Self-Contained Installer & Zip)
+
+`app/windows/CMakeLists.txt` invokes CMake's `InstallRequiredSystemLibraries` in `Release`/`Profile` builds so MSVC runtime DLLs (`vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll`) are bundled automatically on both local and CI builds.
 
 ```powershell
+# Run natively on x64 (x86_64-pc-windows-msvc) or ARM64 (aarch64-pc-windows-msvc)
 cd core
 cargo build --release -p pb-ffi -p pb-cli
 
@@ -1071,33 +1116,34 @@ flutter gen-l10n
 flutter build windows --release
 ```
 
-Assemble the portable `.zip` with:
-1. All files from `app\build\windows\x64\runner\Release\` (including `peerbolt.exe`, `peerbolt_ffi.dll`, Flutter engine DLLs, and `data/`).
-2. `core\target\release\peerbolt.exe` renamed to `peerbolt-cli.exe` (optional headless CLI companion).
-3. `tools\packaging\windows\setup_firewall.bat` (optional one-click Windows Defender Firewall inbound rule helper for TCP `41330` and UDP `41318`).
-4. Redistributable MSVC runtime DLLs (`vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll`) alongside the executable so fresh Windows installs do not require a separate VC++ Redistributable download.
+Stage `app\build\windows\<x64|arm64>\runner\Release\*` alongside `peerbolt_ffi.dll`, `core\target\release\peerbolt.exe` renamed to `peerbolt-cli.exe`, and `tools\packaging\windows\setup_firewall.bat`, then compile the Inno Setup 6 installer (`tools\packaging\windows\peerbolt.iss`, supporting `/DArchMode=x64compatible` or `/DArchMode=arm64` with automatic `peerbolt://` URI registration and elevated firewall configuration).
 
-### 4.4 macOS (`arm64` App Bundle)
+### 4.4 macOS (Universal `arm64` + `x86_64` DMG & Zip)
 
 ```bash
-# 1. Build universal or arm64 Rust FFI library
-(cd core && cargo build --release -p pb-ffi --target aarch64-apple-darwin)
+# 1. Build both Apple Silicon and Intel Rust FFI + CLI binaries
+(cd core && \
+  cargo build --release --target aarch64-apple-darwin -p pb-ffi -p pb-cli && \
+  cargo build --release --target x86_64-apple-darwin -p pb-ffi -p pb-cli)
 
-# 2. Build Flutter macOS release bundle
+# 2. Build Flutter macOS release bundle (Universal by default)
 (cd app && flutter pub get && flutter gen-l10n && flutter build macos --release)
 
-# 3. Embed libpeerbolt_ffi.dylib, fix @rpath install_name, sign, and archive
-APP="app/build/macos/Build/Products/Release/PeerBolt.app"
-mkdir -p "$APP/Contents/Frameworks"
-cp core/target/aarch64-apple-darwin/release/libpeerbolt_ffi.dylib "$APP/Contents/Frameworks/"
-install_name_tool -id "@rpath/libpeerbolt_ffi.dylib" \
-  "$APP/Contents/Frameworks/libpeerbolt_ffi.dylib"
-codesign --force --deep --sign - "$APP"
-mkdir -p dist
-ditto -c -k --sequesterRsrc --keepParent "$APP" dist/peerbolt-macos-arm64.zip
+# 3. Merge via lipo, embed dylib & peerbolt-cli, sign, and build DMG + Zip
+bash tools/packaging/macos/build_dmg.sh \
+  app/build/macos/Build/Products/Release/PeerBolt.app \
+  release-artifacts \
+  universal
 ```
 
-*(For public notarized releases, replace `--sign -` with your Apple Developer ID Application identity, enable hardened runtime `--options runtime`, and submit via `xcrun notarytool`.)*
+*(By default `build_dmg.sh` ad-hoc signs with `Release.entitlements`. Setting `APPLE_SIGN_IDENTITY` plus `APPLE_ID`, `APPLE_TEAM_ID`, and `APPLE_APP_PASSWORD` enables Developer ID hardened-runtime signing, `xcrun notarytool` submission, and stapling automatically.)*
+
+### 4.5 Manual Multi-OS GitHub Actions Release Pipeline (`.github/workflows/release.yml`)
+
+`.github/workflows/release.yml` is **strictly manual** (`on: workflow_dispatch` only—zero automatic triggers on push, merge, or tag creation). Launching it from **Actions → PeerBolt Release Pipeline → Run workflow** lets you select any combination of targets and run an artifact-only dry run (`publish_release = false`) before publishing:
+
+- **Selectable OS targets:** `Android ARM64` (`.apk` + `.aab`), `Linux x64` & `Linux ARM64` (`.deb`, `.rpm`, `.AppImage`, `.tar.gz` via `ubuntu:22.04` container), `Windows x64` & `Windows ARM64` (`-setup.exe` + `.zip`), and `macOS Universal` (`.dmg` + `.zip`).
+- **Dynamic finalization:** Generates Rust & Flutter CycloneDX SBOMs, hashes only the built targets into `SHA256SUMS.txt`, signs via keyless Cosign OIDC (plus optional Minisign), and publishes a GitHub Release only when `publish_release` is explicitly checked.
 
 ---
 
@@ -1135,8 +1181,9 @@ In addition, `pb-testkit` runs deterministic fuzz smoke tests and chaos/kill-loo
 | `tools/check_16kb_alignment.sh` | Verifies ELF `PT_LOAD` `p_align >= 0x4000` (16 KB) for Android 15+ Play compliance. |
 | `tools/bisect_perf.sh` | Automated `git bisect` helper running `peerbolt bench` to isolate throughput regressions. |
 | `tools/generate_app_icons.py` | Generates all 4-OS app icons plus Android adaptive/monochrome/notification drawables. |
-| `tools/packaging/linux/` | FreeDesktop `.desktop` file, `ufw-peerbolt`, and `firewalld-peerbolt.xml`. |
-| `tools/packaging/windows/setup_firewall.bat` | Interactive Windows Defender Firewall inbound rule helper. |
+| `tools/packaging/linux/` | `build_appimage.sh`, `nfpm.yaml` (`.deb`/`.rpm`), FreeDesktop `.desktop` file, `ufw-peerbolt`, and `firewalld-peerbolt.xml`. |
+| `tools/packaging/windows/` | `peerbolt.iss` (Inno Setup 6 `x64`/`arm64` installer) and `setup_firewall.bat` (scoped Windows Defender Firewall helper). |
+| `tools/packaging/macos/` | `build_dmg.sh` (`lipo` universal `libpeerbolt_ffi.dylib` + `peerbolt-cli` embedder, signer, and `.dmg`/`.zip` packager). |
 | `tools/toggle_legacy_mlkit_scanner.sh` | Switches between FOSS ZXing QR scanning (default) and optional legacy ML Kit scanner files under `tools/legacy_mlkit_scanner/`. |
 
 ---
@@ -1191,19 +1238,25 @@ Always isolate **(1) raw network ceiling**, **(2) storage ceiling**, and **(3) P
 
 ### 7.3 Profile PeerBolt Engine Overhead (`peerbolt bench`, `perf`, `tokio-console`, `simpleperf`)
 
-* **Reproducible cold-disk benchmark suite (`peerbolt bench prepare | run | clean`):**
+* **Reproducible isolated cross-OS benchmark suite (`peerbolt bench prepare | run | compare | clean`):**
   ```bash
   PB=./core/target/release/peerbolt
-  # 1. Generate reusable deterministic corpus on real disk (5 GiB + 10,000 small files + 2,021 mixed + 256 MiB JSON)
+  # 1. Generate reusable deterministic corpus on real disk (full: 2 GiB large + 5,000 small + mixed + JSON + 512 MiB resume)
   "$PB" bench prepare --profile full --dir "$HOME/.cache/peerbolt-bench"
 
-  # 2. Run all stages (B2-B6) with dynamic adaptive streams (0), Fast + Safe durability, and OS cache drop per pass
-  sudo "$PB" bench run --profile full --dir "$HOME/.cache/peerbolt-bench" --connections 0 --durability both --drop-caches
+  # 2. Run all stages (B1-B7) with cache flush, cooldown barriers, and JSON report export
+  sudo "$PB" bench run --profile full --dir "$HOME/.cache/peerbolt-bench" \
+    --connections 0 --durability both --drop-caches \
+    --label "Ubuntu-x64-NVMe" --json ./bench-results/ubuntu.json
 
-  # 3. Reclaim ~5.8 GB corpus when finished
+  # 3. Compare JSON reports across Linux, Windows, and macOS as a Markdown table
+  "$PB" bench compare ./bench-results/ubuntu.json ./bench-results/windows.json ./bench-results/macos.json \
+    --markdown ./bench-results/CROSS_OS_BENCHMARKS.md
+
+  # 4. Reclaim corpus when finished
   sudo "$PB" bench clean --dir "$HOME/.cache/peerbolt-bench"
   ```
-  The 3-step harness avoids RAM-only `/tmp` `tmpfs` distortion and evicts Linux page/dentry/inode caches before and after every pass. Legacy inline `./core/target/release/peerbolt bench -l 128 -s 500 -c 4` remains supported for quick smoke checks and `tools/bisect_perf.sh` `git bisect` runs.
+  The isolated `B1`–`B7` harness avoids RAM-only `/tmp` `tmpfs` distortion, evicts OS caches between passes, and records structured JSON reports for cross-OS regression tracking. Legacy inline `./core/target/release/peerbolt bench -l 128 -s 500 -c 4` remains supported for quick smoke checks and `tools/bisect_perf.sh` `git bisect` runs.
 
 * **Linux CPU flamegraphs (`perf`):**
   ```bash

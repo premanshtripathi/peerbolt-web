@@ -157,7 +157,7 @@ Every Layer 3 message begins with a fixed 20-byte header (`pb-proto/src/frame.rs
 | `0x22` | `PONG` | Both | `0` | Nonce | Timestamp echo + receiver telemetry/stats |
 | `0x23` | `ERROR` | Both | Unit or `0` | `0` | CBOR `{ code, detail }` |
 | `0x30` | `SESSION_END` | Both | `0` | `0` | CBOR terminal summary totals (files, bytes, failures) |
-| `0xE0..=0xEF` | `Extension(u8)` | Both | Extension-defined | Extension-defined | Forward-compatible ignorable extension frames (e.g., `0xE1`/`0xE2` link speed test) |
+| `0xE0..=0xEF` | `Extension(u8)` | Both | Extension-defined | Extension-defined | Forward-compatible ignorable extension frames (e.g., `0xE1`/`0xE2` memory-only link speed test, up to 64 GiB) |
 
 ### 4.4 Golden Worked Vector (Appendix D.3)
 
@@ -219,7 +219,7 @@ stateDiagram-v2
 4. **Offer:** `OFFER` / `OFFER_REPLY` negotiated **before** any manifest pages are sent—declining an offer never leaks filenames or directory structure.
 5. **Manifest:** Paged `MANIFEST_PAGE` / `MANIFEST_ACK` (window of 8 pages, up to 4 ahead; max 4,096 entries or 1 MiB per page). Every path is validated before disk I/O.
 6. **Stream:** Parallel `JoinData` (`Noise_NNpsk0`) workers pull atomic units from a shared queue (`FILE_CHUNK` for files `>= 1 MiB` in 8 MiB segments; `PACK_BLOCK` for small files `< 1 MiB`—zero `.tar` overhead). `SEGMENT_END` carries 32-byte BLAKE3 chaining values; receiver replies with `UNIT_COMMIT` once durable.
-7. **Verify:** On `FILE_END`, receiver folds verified 8 MiB segment chaining values into the BLAKE3 root hash (holding back the final segment for streaming root folding), `fsync`s, atomically renames the `.part` file, and sends `FILE_VERIFIED`.
+7. **Verify:** On `FILE_END`, receiver folds verified 8 MiB segment chaining values into the BLAKE3 root hash (holding back the final segment for streaming root folding), `fsync`s, atomically renames the `.pbpart` file, and sends `FILE_VERIFIED`.
 8. **Finish:** `SESSION_END` exchanges final totals and cleans up the sidecar journal.
 
 **Side States:**

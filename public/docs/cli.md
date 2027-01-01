@@ -7,20 +7,21 @@ The `peerbolt` headless command-line tool (`core/crates/pb-cli`) exposes the sam
 ## Global Usage
 
 ```text
-Usage: peerbolt <COMMAND>
+Usage: peerbolt [OPTIONS] <COMMAND>
 
 Commands:
   send      Send files to a target device (IP:PORT or peerbolt:// QR URI)
   recv      Receive files from a sender
   discover  Scan local interfaces and discover nearby peers
   inspect   Inspect raw hex packets (Hello, Beacon, FrameHeader)
-  bench     Run automated performance benchmarks (micro, large file, small file pack)
+  bench     Prepare reusable on-disk corpora and run clean localhost benchmarks
   manifest  Offline Ed25519 keygen, signing, and verification for updates.json manifests
   help      Print this message or the help of the given subcommand(s)
 
 Options:
-  -h, --help     Print help
-  -V, --version  Print version
+      --worker-threads <WORKER_THREADS>  Override Tokio async worker thread count (0 = all logical CPU cores) [default: 0]
+  -h, --help                             Print help
+  -V, --version                          Print version
 ```
 
 ---
@@ -130,48 +131,77 @@ Expected fields: `type = 0x10 (FILE_CHUNK)`, `flags = 0x00`, `reserved = 0x0000`
 
 ### `peerbolt bench`
 
-Runs an automated local loopback benchmark suite covering micro/crypto overhead, large-file segmented streaming (`FILE_CHUNK`), and small-file packed streaming (`PACK_BLOCK`).
+Prepares deterministic on-disk corpora and runs strictly isolated cross-OS benchmarks (`B1`–`B7`) with cache-eviction and cooldown barriers, structured JSON report export, and Markdown side-by-side comparison. Legacy inline flags (`-l`, `-s`, `-c`) remain supported for quick smoke runs and `tools/bisect_perf.sh`.
 
 ```text
-Usage: peerbolt bench [OPTIONS]
+Usage: peerbolt bench [OPTIONS] [COMMAND]
+
+Commands:
+  prepare  Generate deterministic benchmark files on disk if not already created
+  run      Run strictly isolated cross-OS benchmarks (B1-B7) with cache flush & cooldown barriers
+  compare  Compare one or more JSON benchmark reports side by side as a Markdown table
+  clean    Delete prepared benchmark files and scratch directories from disk
+  help     Print this message or the help of the given subcommand(s)
 
 Options:
-  -l, --large-mb <LARGE_MB>        Size of large file in MiB [default: 128]
-  -s, --small-count <SMALL_COUNT>  Number of small files for pack lane [default: 500]
-  -c, --connections <CONNECTIONS>  Number of parallel data connections [default: 4]
-  -h, --help                       Print help
+      --worker-threads <WORKER_THREADS>  Override Tokio async worker thread count (0 = all logical CPU cores) [default: 0]
+  -l, --large-mb <LARGE_MB>              Legacy inline run: size of large file in MiB [default: 128]
+  -s, --small-count <SMALL_COUNT>        Legacy inline run: number of small files for pack lane [default: 500]
+  -c, --connections <CONNECTIONS>        Legacy inline run: number of parallel data connections [default: 4]
+  -h, --help                             Print help
 ```
 
 #### `peerbolt bench prepare`
 
-Generates a reusable deterministic benchmark corpus on disk (skipping files that already exist unless `--force` is passed) and evicts clean source pages via `POSIX_FADV_DONTNEED` on Linux.
+Generates a reusable deterministic benchmark corpus on disk (skipping valid existing files unless `--force` is passed) and evicts clean source pages where supported.
 
 ```text
 Usage: peerbolt bench prepare [OPTIONS]
 
 Options:
-      --dir <DIR>                  Corpus directory on disk [default: ~/.cache/peerbolt-bench]
-      --profile <PROFILE>          Preset profile: "quick" (128 MiB / 500 files) or "full" (5 GiB / 10,000 files) [default: full]
-  -l, --large-mb <LARGE_MB>        Override large file size in MiB
-  -s, --small-count <SMALL_COUNT>  Override small-file count
-      --force                      Force regeneration even if valid corpus files already exist
+      --dir <DIR>                        Corpus directory on disk (default: ~/.cache/peerbolt-bench or %LOCALAPPDATA%\peerbolt-bench)
+      --worker-threads <WORKER_THREADS>  Override Tokio async worker thread count (0 = all logical CPU cores) [default: 0]
+      --profile <PROFILE>                Preset profile: "quick" (128 MiB / 500 files) or "full" (2 GiB / 5,000 files) [default: full]
+  -l, --large-mb <LARGE_MB>              Override large file size in MiB (default: 128 quick, 2048 full)
+  -s, --small-count <SMALL_COUNT>        Override small-file count (default: 500 quick, 5000 full)
+      --resume-mb <RESUME_MB>            Override B7 resume benchmark file size in MiB (default: 64 quick, 512 full)
+      --force                            Force regeneration even if valid corpus files already exist on disk
 ```
 
 #### `peerbolt bench run`
 
-Runs isolated localhost benchmarks (B2 micro, B3 large file, B4 small-file pack, B5 mixed dual-lane corpus, B6 structured JSON) against the prepared on-disk corpus, clearing caches before and after every pass.
+Runs isolated cross-OS benchmarks across `B1` (RAM link speed & full-pipeline ceiling), `B2` (BLAKE3, Noise AES-GCM/ChaCha20, Zstd microbenchmarks), `B3` (large-file disk Fast/Safe peak + adaptive), `B4` (small-file pack lane), `B5` (mixed dual-lane corpus), `B6` (structured JSON Zstd auto-bypass vs. active), and `B7` (50% journaled resume recovery).
 
 ```text
 Usage: peerbolt bench run [OPTIONS]
 
 Options:
-      --dir <DIR>                  Prepared corpus directory [default: ~/.cache/peerbolt-bench]
-      --profile <PROFILE>          Preset profile expected in corpus ("quick" or "full") [default: full]
-      --stages <STAGES>            Comma-separated stage filter (e.g. b2,b3,b4,b5,b6)
-  -c, --connections <CONNECTIONS>  Parallel streams: 0 = dynamic adaptive scaling, 1..=8 = fixed [default: 0]
-      --durability <DURABILITY>    Durability mode: "safe", "fast", or "both" [default: both]
-      --no-evict                   Skip per-stage POSIX_FADV_DONTNEED eviction
-      --drop-caches                Also flush & drop Linux page/dentry/inode caches per pass (requires root/sudo)
+      --dir <DIR>                        Prepared corpus directory on disk
+      --worker-threads <WORKER_THREADS>  Override Tokio async worker thread count (0 = all logical CPU cores) [default: 0]
+      --profile <PROFILE>                Preset profile expected in corpus: "quick" or "full" [default: full]
+      --stages <STAGES>                  Optional comma-separated stage filter (e.g. b1,b2,b3,b4,b5,b6,b7)
+  -c, --connections <CONNECTIONS>        Parallel data connections: 0 = peak (4) + adaptive (0) & B1 1..8 sweep, 1..=16 = fixed [default: 0]
+      --durability <DURABILITY>          Durability mode for disk transfers: "safe", "fast", or "both" [default: both]
+      --no-evict                         Skip per-stage source cache eviction
+      --drop-caches                      Also drop Linux page/dentry/inode caches (/proc/sys/vm/drop_caches) before each disk pass (requires root/sudo)
+      --cooldown-secs <COOLDOWN_SECS>    Cooldown seconds between isolated disk passes (default: 5 full, 2 quick)
+      --json <JSON>                      Write structured JSON benchmark report to this file path
+      --label <LABEL>                    Label for this machine/OS in JSON reports and comparison tables (e.g. Ubuntu-NVMe)
+```
+
+#### `peerbolt bench compare`
+
+Merges one or more JSON reports generated by `peerbolt bench run --json` into a side-by-side Markdown table.
+
+```text
+Usage: peerbolt bench compare [OPTIONS] <FILES>...
+
+Arguments:
+  <FILES>...  Paths to JSON reports produced by `peerbolt bench run --json`
+
+Options:
+  -m, --markdown <MARKDOWN>              Optional file path to save the generated Markdown table
+      --worker-threads <WORKER_THREADS>  Override Tokio async worker thread count (0 = all logical CPU cores) [default: 0]
 ```
 
 #### `peerbolt bench clean`
@@ -184,9 +214,16 @@ Deletes prepared benchmark corpora and temporary scratch directories from disk (
 # Quick inline loopback check (128 MiB large file, 500 small files, 4 connections)
 peerbolt bench
 
-# Reproducible cold-disk 5 GiB + 10,000-file benchmark (Linux)
+# Reproducible isolated B1-B7 cross-OS benchmark with JSON report (Linux)
 peerbolt bench prepare --profile full
-sudo peerbolt bench run --profile full --dir "$HOME/.cache/peerbolt-bench" --connections 0 --durability both --drop-caches
+sudo peerbolt bench run --profile full --dir "$HOME/.cache/peerbolt-bench" \
+  --connections 0 --durability both --drop-caches \
+  --label "Ubuntu-x64-NVMe" --json ./ubuntu-bench.json
+
+# Compare Linux, Windows, and macOS JSON reports side by side
+peerbolt bench compare ./ubuntu-bench.json ./windows-bench.json ./macos-bench.json \
+  --markdown ./CROSS_OS_BENCHMARKS.md
+
 peerbolt bench clean
 ```
 

@@ -4,7 +4,7 @@
 
 - Website: [https://peerbolt.premansh.in](https://peerbolt.premansh.in)
 - Source Code: [https://github.com/premanshtripathi/peerbolt](https://github.com/premanshtripathi/peerbolt)
-- Current Release: 0.0.1-dev (pre-release)
+- Current Release: 0.1.0 (stable)
 - License: GNU General Public License v3.0 (GPL-3.0-only) with Non-Exclusive CLA
 - Author: Premansh Tripathi ([https://premansh.in](https://premansh.in))
 

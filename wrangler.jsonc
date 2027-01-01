@@ -3,6 +3,9 @@
   "name": "peerbolt-web",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-17",
+  "routes": [
+    { "pattern": "peerbolt.premansh.in", "custom_domain": true }
+  ],
   "observability": {
     "enabled": true,
     "head_sampling_rate": 0.1
@@ -30,8 +33,7 @@
     {
       "binding": "STATS_DB",
       "database_name": "peerbolt-stats",
-      // Replace with the real UUID returned by `npx wrangler d1 create peerbolt-stats`
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "51edd035-d1c0-4e31-bb20-dd2c0bdaf9f3",
       "migrations_dir": "migrations"
     }
   ]

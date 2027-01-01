@@ -1,41 +1,41 @@
 {
-  "version": "0.0.1-dev",
-  "channel": "pre-release",
-  "releasedAt": "2026-12-17",
-  "githubReleaseTagUrl": "https://github.com/premanshtripathi/peerbolt/releases",
-  "sha256SumsUrl": "https://github.com/premanshtripathi/peerbolt/releases",
+  "version": "0.1.0",
+  "channel": "stable",
+  "releasedAt": "2026-12-30",
+  "githubReleaseTagUrl": "https://github.com/premanshtripathi/peerbolt/releases/tag/v0.1.0",
+  "sha256SumsUrl": "https://github.com/premanshtripathi/peerbolt/releases/download/v0.1.0/SHA256SUMS.txt",
   "artifacts": {
     "android": {
       "label": "Android (ARM64)",
       "filename": "peerbolt-android-arm64.apk",
-      "size": "28 MB",
-      "sha256": "9dd3c53a555471090b78123ca6485538b28e66831925cb3bc7ac9f37412af0a9",
-      "requirements": "Android 8.0+ (arm64-v8a, 16 KB ELF page-aligned)",
+      "size": "28.5 MB",
+      "sha256": "65d4bd191c14d3f51fadd4d3877891d6c7fa94a0285e2ce83e44b0e3730acf87",
+      "requirements": "Android 8.0+ (arm64-v8a, 16 KB ELF page-aligned \u00b7 APK & Play AAB)",
       "status": "ready"
     },
     "linux": {
-      "label": "Linux (x86_64)",
+      "label": "Linux (x64 & ARM64)",
       "filename": "peerbolt-linux-x64.tar.gz",
-      "size": "14 MB",
-      "sha256": "09680b880f1ffadad2a644add33d5560a0f8e894b636f57b217999aed856bb34",
-      "requirements": "x86_64 Linux (GLIBC 2.35+, GTK3, libsecret)",
+      "size": "18.2 MB",
+      "sha256": "10d5ee962568cf887c76b7cbe1490218a08310f0ce2ea7ef05117ce20077c658",
+      "requirements": "Linux x64 & ARM64 (GLIBC 2.35+, GTK3, libsecret \u00b7 DEB, RPM, AppImage & Tarball)",
       "status": "ready"
     },
     "windows": {
-      "label": "Windows (x64 Portable)",
+      "label": "Windows (x64 & ARM64)",
       "filename": "peerbolt-windows-x64.zip",
-      "size": "19 MB",
-      "sha256": "c4f10d567d0bf122609cbc33966edfb5bf6b3f018f2c8e86017109303c6cfa2c",
-      "requirements": "Windows 10 / 11 (x64, self-contained MSVC zip)",
+      "size": "20.2 MB",
+      "sha256": "353c58062bc169e260d9aee1dd23fec24111bd71987fca17cd9fb25501592f94",
+      "requirements": "Windows 10 / 11 (x64 & ARM64 \u00b7 Inno Setup EXE & Portable Zip)",
       "status": "ready"
     },
     "macos": {
-      "label": "macOS (Apple Silicon)",
-      "filename": "peerbolt-macos-arm64.zip",
-      "size": "Pending Apple Silicon build",
-      "sha256": "TBD-at-macos-build",
-      "requirements": "macOS 13+ (arm64 app bundle)",
-      "status": "pending"
+      "label": "macOS (Universal arm64 + x86_64)",
+      "filename": "peerbolt-macos-universal.dmg",
+      "size": "37.9 MB",
+      "sha256": "0b690014ed697e7deb05c2541205a3e2bdb132a954b2d9b8f20c7f4144983cd2",
+      "requirements": "macOS 13+ Universal (Apple Silicon & Intel \u00b7 DMG & Portable Zip)",
+      "status": "ready"
     }
   }
 }

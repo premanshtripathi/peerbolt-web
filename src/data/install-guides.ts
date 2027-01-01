@@ -58,11 +58,11 @@ export const INSTALL_GUIDES: readonly InstallGuide[] = [
   {
     slug: 'linux',
     osName: 'Linux',
-    headline: 'Install PeerBolt on Linux (x86_64)',
+    headline: 'Install PeerBolt on Linux (x64 & ARM64)',
     summary:
       'Self-contained GTK3 bundle with Rust pb-ffi, fail-closed libsecret keyring keywrap, desktop launcher integration, and firewall profiles.',
     keywrapBackend: 'Freedesktop Secret Service (libsecret / GNOME Keyring / KWallet)',
-    requirements: 'x86_64 Linux (GLIBC 2.35+, GTK3, libsecret-1)',
+    requirements: 'x64 or ARM64 Linux (GLIBC 2.35+, GTK3, libsecret-1) · DEB, RPM, AppImage & Tarball',
     steps: [
       {
         title: 'Verify SHA-256 and extract the archive',
@@ -100,11 +100,11 @@ export const INSTALL_GUIDES: readonly InstallGuide[] = [
   {
     slug: 'windows',
     osName: 'Windows',
-    headline: 'Install PeerBolt on Windows (x64)',
+    headline: 'Install PeerBolt on Windows (x64 & ARM64)',
     summary:
-      'Portable x64 zip bundle with Windows DPAPI per-user keywrap, native Win32 toast notifications, and multi-stream TCP.',
+      'Native x64 and ARM64 Inno Setup installers and portable zip bundles with Windows DPAPI per-user keywrap, native Win32 toast notifications, and multi-stream TCP.',
     keywrapBackend: 'Windows DPAPI (CryptProtectData / CryptUnprotectData)',
-    requirements: 'Windows 10 (1903+) or Windows 11 · x64',
+    requirements: 'Windows 10 (1903+) or Windows 11 · x64 & ARM64',
     steps: [
       {
         title: 'Verify the ZIP SHA-256 hash automatically in PowerShell',
@@ -139,11 +139,11 @@ export const INSTALL_GUIDES: readonly InstallGuide[] = [
   {
     slug: 'macos',
     osName: 'macOS',
-    headline: 'Install PeerBolt on macOS (Apple Silicon)',
+    headline: 'Install PeerBolt on macOS (Universal: Apple Silicon & Intel)',
     summary:
-      'ARM64 macOS app bundle with Keychain Services keywrap, native Finder reveal, and high-throughput LAN/Ethernet transfers.',
+      'Universal (arm64 + x86_64) macOS DMG and app bundle with Keychain Services keywrap, native Finder reveal, and high-throughput LAN/Ethernet transfers.',
     keywrapBackend: 'macOS Keychain Services (Security.framework)',
-    requirements: 'macOS 13 Ventura or newer · Apple Silicon (arm64); Intel Macs require building from source',
+    requirements: 'macOS 13 Ventura or newer · Universal binary (Apple Silicon arm64 & Intel x86_64)',
     steps: [
       {
         title: 'Verify the archive against SHA256SUMS.txt',
@@ -168,8 +168,8 @@ export const INSTALL_GUIDES: readonly InstallGuide[] = [
         fix: 'Open System Settings -> Privacy & Security -> Local Network and confirm PeerBolt is toggled ON.',
       },
       {
-        issue: 'Running an Intel (x86_64) Mac',
-        fix: 'Prebuilt macOS releases target Apple Silicon (arm64). Intel Mac users can compile natively from source following the Build & Packaging guide (/docs/build); Rosetta 2 is not used for native Rust crypto builds.',
+        issue: 'DMG or app shows an unidentified developer warning',
+        fix: 'PeerBolt macOS releases are currently ad-hoc signed without Apple notarization. Always verify SHA256SUMS.txt first, then clear the quarantine attribute with xattr -dr com.apple.quarantine /Applications/PeerBolt.app.',
       },
     ],
   },

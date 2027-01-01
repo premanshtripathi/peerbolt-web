@@ -1,18 +1,5 @@
 {
-  "latest_version": "0.0.1-dev",
-  "min_recommended_version": "0.0.1-dev",
-  "urgency": "info",
-  "released_at": "2026-12-17T00:00:00Z",
-  "message": "Pre-release placeholder manifest. Production releases are offline-signed with Ed25519.",
-  "changelog": [
-    "Initial PeerBolt v1 wire protocol, 4-OS fail-closed keywrap, and cross-platform builds."
-  ],
-  "downloads": {
-    "android": "https://peerbolt.premansh.in/downloads#android",
-    "android_play": "https://play.google.com/store/apps/details?id=in.premansh.peerbolt",
-    "linux": "https://peerbolt.premansh.in/downloads#linux",
-    "windows": "https://peerbolt.premansh.in/downloads#windows",
-    "macos": "https://peerbolt.premansh.in/downloads#macos",
-    "default": "https://peerbolt.premansh.in/downloads"
-  }
+  "payload_json": "{\"changelog\":[\"Initial v0.1.0 stable release with Noise_XX / Noise_NNpsk0 E2EE, BLAKE3 subtree verification, and PBJ1 crash-safe resumption.\",\"Multi-platform builds: Android ARM64 (16 KB ELF aligned), Linux x64/ARM64 (DEB, RPM, AppImage, Tarball), Windows x64/ARM64 (Inno Setup & Zip), and macOS Universal (DMG & Zip).\"],\"downloads\":{\"android\":\"https://peerbolt.premansh.in/downloads#android\",\"android_play\":\"https://play.google.com/store/apps/details?id=in.premansh.peerbolt\",\"default\":\"https://peerbolt.premansh.in/downloads\",\"linux\":\"https://peerbolt.premansh.in/downloads#linux\",\"macos\":\"https://peerbolt.premansh.in/downloads#macos\",\"windows\":\"https://peerbolt.premansh.in/downloads#windows\"},\"latest_version\":\"0.1.0\",\"message\":\"PeerBolt v0.1.0 is now available across Android, Linux (x64 & ARM64), Windows (x64 & ARM64), and macOS Universal.\",\"min_recommended_version\":\"0.1.0\",\"released_at\":\"2026-12-30T17:37:43Z\",\"urgency\":\"info\"}",
+  "schema_version": 1,
+  "signature_b64": "KhLPDWX8erGkMvpfGS8JvF6MHUut7WQggAxJQr1jmNU0FGd2LYsfXmwGDIH+bDjd1275MUhSUibdSs9gtNYTCA=="
 }

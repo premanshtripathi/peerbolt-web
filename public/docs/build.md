@@ -15,10 +15,10 @@ This manual covers building PeerBolt from source, running all verification and f
 
 | Platform | Required Packages / SDKs |
 | :--- | :--- |
-| **Linux (Host & Build)** | `clang`, `cmake`, `ninja-build`, `pkg-config`, `libgtk-3-dev`, `libsecret-1-dev`, `liblzma-dev` (Ubuntu/Debian). For portable all-distro tarballs (`GLIBC <= 2.35`), Docker with `ubuntu:22.04`. |
+| **Linux (`x86_64` & `arm64`)** | `clang`, `cmake`, `ninja-build`, `pkg-config`, `libgtk-3-dev`, `liblzma-dev`, `libstdc++-12-dev`, `binutils` (Ubuntu/Debian; `libsecret-1.so.0` is loaded dynamically via `dlopen` at runtime). For portable all-distro packages (`GLIBC <= 2.35`), build inside an `ubuntu:22.04` container; optional `nfpm` (`.deb`/`.rpm`) and `appimagetool` (`.AppImage`). |
 | **Android (on Linux/macOS)** | Android SDK (`compileSdk`/`targetSdk` 36), Android NDK **r27+** (required for 16 KB ELF page alignment), JDK 17, `rustup target add aarch64-linux-android`, and `cargo-ndk` (v4.x). |
-| **Windows (10 / 11)** | Visual Studio 2022 Build Tools (**Desktop development with C++**), Windows 10/11 SDK, and Rust MSVC target (`x86_64-pc-windows-msvc`). |
-| **macOS (Apple Silicon / Intel)** | Xcode Command Line Tools, CocoaPods, and `aarch64-apple-darwin` (and/or `x86_64-apple-darwin`) Rust target. |
+| **Windows 10 / 11 (`x86_64` & `arm64`)** | Visual Studio 2022/2026 Build Tools (**Desktop development with C++**), Windows 10/11 SDK, Rust MSVC target (`x86_64-pc-windows-msvc` or `aarch64-pc-windows-msvc`), and optional **Inno Setup 6** (`ISCC.exe`) for `-setup.exe` installers. |
+| **macOS (Universal `arm64` + `x86_64`)** | Xcode Command Line Tools, CocoaPods, and both `aarch64-apple-darwin` and `x86_64-apple-darwin` Rust targets (merged via `lipo`). |
 
 ---
 
@@ -132,30 +132,38 @@ cd ..
 (cd app/android && ./gradlew :app:compileReleaseKotlin :app:testDebugUnitTest)
 ```
 
-### 4.2 Portable Linux (`x86_64`, `GLIBC <= 2.35`)
+### 4.2 Portable Linux (`x86_64` & `arm64`, `GLIBC <= 2.35`)
 
-Building directly on Ubuntu 24.04+ links symbols against `GLIBC 2.38+`, preventing the tarball from running on Ubuntu 22.04, Debian 12, or RHEL 9. Build inside an **Ubuntu 22.04 container** (or equivalent glibc 2.35/2.34 sysroot) for portable binaries:
+Building directly on Ubuntu 24.04+ links newer `GLIBC` symbols (and newer desktop libraries such as `libglycin-2`), preventing binaries from running on Ubuntu 22.04 or Debian 12. Build inside an **`ubuntu:22.04` container** (passing `RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"` on `arm64` for 16 KB page kernels such as Raspberry Pi 5 and Asahi Linux):
 
 ```bash
-# Inside an Ubuntu 22.04 build container (with Rust + Flutter + GTK3/libsecret dev libs):
+# Inside an ubuntu:22.04 container (x64 or arm64):
 (cd core && cargo build --release -p pb-ffi -p pb-cli)
 (cd app && flutter pub get && flutter gen-l10n && flutter build linux --release)
 
-# Verify maximum required GLIBC symbol version
+# Verify maximum required GLIBC symbol version (<= 2.35)
 objdump -T app/build/linux/x64/release/bundle/lib/libpeerbolt_ffi.so \
   | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sort -Vu | tail -n 5
+
+# Build single-file AppImage (GUI by default; `--cli ...` invokes bundled peerbolt-cli)
+bash tools/packaging/linux/build_appimage.sh \
+  app/build/linux/x64/release/bundle \
+  core/target/release/peerbolt \
+  release-artifacts/peerbolt-linux-x64.AppImage
 ```
 
-Desktop integration and firewall helpers are provided under `tools/packaging/linux/`:
-* `in.premansh.peerbolt.desktop` — FreeDesktop `.desktop` launcher entry.
-* `ufw-peerbolt` — UFW application profile (`41330:41349/tcp`, `41318/udp`, `5353/udp`).
-* `firewalld-peerbolt.xml` — `firewalld` service definition.
+Self-contained packaging assets live under `tools/packaging/linux/`:
 
-### 4.3 Windows (`x86_64` Native MSVC Zip)
+- `build_appimage.sh` — FUSE-free `appimagetool` builder supporting both `x86_64` and `aarch64`.
+- `nfpm.yaml` — Builds native **`.deb`** (bundling `/etc/ufw/applications.d/peerbolt` and `libgtk-3-0 | libgtk-3-0t64`) and **`.rpm`** (bundling `/usr/lib/firewalld/services/peerbolt.xml`) installing GUI `/opt/peerbolt/peerbolt` and CLI `/opt/peerbolt/peerbolt-cli` with `/usr/bin/` symlinks.
+- `in.premansh.peerbolt.desktop`, `ufw-peerbolt`, `firewalld-peerbolt.xml` — Desktop entry and firewall profiles (`41330:41349/tcp`, `41318/udp`, `5353/udp`).
 
-Run from PowerShell on Windows 10/11 with Visual Studio Build Tools installed:
+### 4.3 Windows (`x86_64` & `arm64` Self-Contained Installer & Zip)
+
+`app/windows/CMakeLists.txt` invokes CMake's `InstallRequiredSystemLibraries` in `Release`/`Profile` builds so MSVC runtime DLLs (`vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll`) are bundled automatically on both local and CI builds.
 
 ```powershell
+# Run natively on x64 (x86_64-pc-windows-msvc) or ARM64 (aarch64-pc-windows-msvc)
 cd core
 cargo build --release -p pb-ffi -p pb-cli
 
@@ -165,33 +173,34 @@ flutter gen-l10n
 flutter build windows --release
 ```
 
-Assemble the portable `.zip` with:
-1. All files from `app\build\windows\x64\runner\Release\` (including `peerbolt.exe`, `peerbolt_ffi.dll`, Flutter engine DLLs, and `data/`).
-2. `core\target\release\peerbolt.exe` renamed to `peerbolt-cli.exe` (optional headless CLI companion).
-3. `tools\packaging\windows\setup_firewall.bat` (optional one-click Windows Defender Firewall inbound rule helper for TCP `41330` and UDP `41318`).
-4. Redistributable MSVC runtime DLLs (`vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll`) alongside the executable so fresh Windows installs do not require a separate VC++ Redistributable download.
+Stage `app\build\windows\<x64|arm64>\runner\Release\*` alongside `peerbolt_ffi.dll`, `core\target\release\peerbolt.exe` renamed to `peerbolt-cli.exe`, and `tools\packaging\windows\setup_firewall.bat`, then compile the Inno Setup 6 installer (`tools\packaging\windows\peerbolt.iss`, supporting `/DArchMode=x64compatible` or `/DArchMode=arm64` with automatic `peerbolt://` URI registration and elevated firewall configuration).
 
-### 4.4 macOS (`arm64` App Bundle)
+### 4.4 macOS (Universal `arm64` + `x86_64` DMG & Zip)
 
 ```bash
-# 1. Build universal or arm64 Rust FFI library
-(cd core && cargo build --release -p pb-ffi --target aarch64-apple-darwin)
+# 1. Build both Apple Silicon and Intel Rust FFI + CLI binaries
+(cd core && \
+  cargo build --release --target aarch64-apple-darwin -p pb-ffi -p pb-cli && \
+  cargo build --release --target x86_64-apple-darwin -p pb-ffi -p pb-cli)
 
-# 2. Build Flutter macOS release bundle
+# 2. Build Flutter macOS release bundle (Universal by default)
 (cd app && flutter pub get && flutter gen-l10n && flutter build macos --release)
 
-# 3. Embed libpeerbolt_ffi.dylib, fix @rpath install_name, sign, and archive
-APP="app/build/macos/Build/Products/Release/PeerBolt.app"
-mkdir -p "$APP/Contents/Frameworks"
-cp core/target/aarch64-apple-darwin/release/libpeerbolt_ffi.dylib "$APP/Contents/Frameworks/"
-install_name_tool -id "@rpath/libpeerbolt_ffi.dylib" \
-  "$APP/Contents/Frameworks/libpeerbolt_ffi.dylib"
-codesign --force --deep --sign - "$APP"
-mkdir -p dist
-ditto -c -k --sequesterRsrc --keepParent "$APP" dist/peerbolt-macos-arm64.zip
+# 3. Merge via lipo, embed dylib & peerbolt-cli, sign, and build DMG + Zip
+bash tools/packaging/macos/build_dmg.sh \
+  app/build/macos/Build/Products/Release/PeerBolt.app \
+  release-artifacts \
+  universal
 ```
 
-*(For public notarized releases, replace `--sign -` with your Apple Developer ID Application identity, enable hardened runtime `--options runtime`, and submit via `xcrun notarytool`.)*
+*(By default `build_dmg.sh` ad-hoc signs with `Release.entitlements`. Setting `APPLE_SIGN_IDENTITY` plus `APPLE_ID`, `APPLE_TEAM_ID`, and `APPLE_APP_PASSWORD` enables Developer ID hardened-runtime signing, `xcrun notarytool` submission, and stapling automatically.)*
+
+### 4.5 Manual Multi-OS GitHub Actions Release Pipeline (`.github/workflows/release.yml`)
+
+`.github/workflows/release.yml` is **strictly manual** (`on: workflow_dispatch` only—zero automatic triggers on push, merge, or tag creation). Launching it from **Actions → PeerBolt Release Pipeline → Run workflow** lets you select any combination of targets and run an artifact-only dry run (`publish_release = false`) before publishing:
+
+- **Selectable OS targets:** `Android ARM64` (`.apk` + `.aab`), `Linux x64` & `Linux ARM64` (`.deb`, `.rpm`, `.AppImage`, `.tar.gz` via `ubuntu:22.04` container), `Windows x64` & `Windows ARM64` (`-setup.exe` + `.zip`), and `macOS Universal` (`.dmg` + `.zip`).
+- **Dynamic finalization:** Generates Rust & Flutter CycloneDX SBOMs, hashes only the built targets into `SHA256SUMS.txt`, signs via keyless Cosign OIDC (plus optional Minisign), and publishes a GitHub Release only when `publish_release` is explicitly checked.
 
 ---
 
@@ -229,8 +238,9 @@ In addition, `pb-testkit` runs deterministic fuzz smoke tests and chaos/kill-loo
 | `tools/check_16kb_alignment.sh` | Verifies ELF `PT_LOAD` `p_align >= 0x4000` (16 KB) for Android 15+ Play compliance. |
 | `tools/bisect_perf.sh` | Automated `git bisect` helper running `peerbolt bench` to isolate throughput regressions. |
 | `tools/generate_app_icons.py` | Generates all 4-OS app icons plus Android adaptive/monochrome/notification drawables. |
-| `tools/packaging/linux/` | FreeDesktop `.desktop` file, `ufw-peerbolt`, and `firewalld-peerbolt.xml`. |
-| `tools/packaging/windows/setup_firewall.bat` | Interactive Windows Defender Firewall inbound rule helper. |
+| `tools/packaging/linux/` | `build_appimage.sh`, `nfpm.yaml` (`.deb`/`.rpm`), FreeDesktop `.desktop` file, `ufw-peerbolt`, and `firewalld-peerbolt.xml`. |
+| `tools/packaging/windows/` | `peerbolt.iss` (Inno Setup 6 `x64`/`arm64` installer) and `setup_firewall.bat` (scoped Windows Defender Firewall helper). |
+| `tools/packaging/macos/` | `build_dmg.sh` (`lipo` universal `libpeerbolt_ffi.dylib` + `peerbolt-cli` embedder, signer, and `.dmg`/`.zip` packager). |
 | `tools/toggle_legacy_mlkit_scanner.sh` | Switches between FOSS ZXing QR scanning (default) and optional legacy ML Kit scanner files under `tools/legacy_mlkit_scanner/`. |
 
 ---
@@ -285,19 +295,25 @@ Always isolate **(1) raw network ceiling**, **(2) storage ceiling**, and **(3) P
 
 ### 7.3 Profile PeerBolt Engine Overhead (`peerbolt bench`, `perf`, `tokio-console`, `simpleperf`)
 
-* **Reproducible cold-disk benchmark suite (`peerbolt bench prepare | run | clean`):**
+* **Reproducible isolated cross-OS benchmark suite (`peerbolt bench prepare | run | compare | clean`):**
   ```bash
   PB=./core/target/release/peerbolt
-  # 1. Generate reusable deterministic corpus on real disk (5 GiB + 10,000 small files + 2,021 mixed + 256 MiB JSON)
+  # 1. Generate reusable deterministic corpus on real disk (full: 2 GiB large + 5,000 small + mixed + JSON + 512 MiB resume)
   "$PB" bench prepare --profile full --dir "$HOME/.cache/peerbolt-bench"
 
-  # 2. Run all stages (B2-B6) with dynamic adaptive streams (0), Fast + Safe durability, and OS cache drop per pass
-  sudo "$PB" bench run --profile full --dir "$HOME/.cache/peerbolt-bench" --connections 0 --durability both --drop-caches
+  # 2. Run all stages (B1-B7) with cache flush, cooldown barriers, and JSON report export
+  sudo "$PB" bench run --profile full --dir "$HOME/.cache/peerbolt-bench" \
+    --connections 0 --durability both --drop-caches \
+    --label "Ubuntu-x64-NVMe" --json ./bench-results/ubuntu.json
 
-  # 3. Reclaim ~5.8 GB corpus when finished
+  # 3. Compare JSON reports across Linux, Windows, and macOS as a Markdown table
+  "$PB" bench compare ./bench-results/ubuntu.json ./bench-results/windows.json ./bench-results/macos.json \
+    --markdown ./bench-results/CROSS_OS_BENCHMARKS.md
+
+  # 4. Reclaim corpus when finished
   sudo "$PB" bench clean --dir "$HOME/.cache/peerbolt-bench"
   ```
-  The 3-step harness avoids RAM-only `/tmp` `tmpfs` distortion and evicts Linux page/dentry/inode caches before and after every pass. Legacy inline `./core/target/release/peerbolt bench -l 128 -s 500 -c 4` remains supported for quick smoke checks and `tools/bisect_perf.sh` `git bisect` runs.
+  The isolated `B1`–`B7` harness avoids RAM-only `/tmp` `tmpfs` distortion, evicts OS caches between passes, and records structured JSON reports for cross-OS regression tracking. Legacy inline `./core/target/release/peerbolt bench -l 128 -s 500 -c 4` remains supported for quick smoke checks and `tools/bisect_perf.sh` `git bisect` runs.
 
 * **Linux CPU flamegraphs (`perf`):**
   ```bash
