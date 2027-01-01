@@ -3,6 +3,8 @@
   "name": "peerbolt-web",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-17",
+  "workers_dev": false,
+  "preview_urls": false,
   "routes": [
     { "pattern": "peerbolt.premansh.in", "custom_domain": true }
   ],
@@ -11,7 +13,7 @@
     "head_sampling_rate": 0.1
   },
   "triggers": {
-    "crons": ["0 3 * * 0"]
+    "crons": ["0 3 * * SUN"]
   },
   "assets": {
     "directory": "./dist",
